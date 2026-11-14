@@ -29,12 +29,14 @@
 
 <div align="center">
 
-[Быстрый старт](#быстрый-старт) • [Автообновление](#автообновление) • [Использование](#использование) • [Автозагрузка](#автозагрузка) • [Поддержка](#поддержка-и-помощь)
+[Быстрый старт](#быстрый-старт) • [Автообновление](#автообновление) • [Использование](#использование) • [Автозагрузка](#автозагрузка-системный-сервис) • [Поддержка](#поддержка-и-помощь)
 
 
 </div>
 
 ## Быстрый старт
+
+**Из git** (рекомендуется: работает автообновление адаптера через `git pull`):
 
 ```bash
 git clone https://github.com/d1sold/zapret-discord-youtube-linux.git
@@ -44,17 +46,28 @@ cd zapret-discord-youtube-linux
 ./service.sh
 ```
 
-Скрипт интерактивно предложит выбрать действие: запуск, управление сервисом или настройку конфигурации.
+**Или готовый архив** из [релизов](https://github.com/d1sold/zapret-discord-youtube-linux/releases/latest) (x86_64): стратегии и nfqws уже внутри, `download-deps` не нужен.
 
-> 💡 **Работа без пароля:** `./service.sh setup-permissions` — настроит NOPASSWD для nft/nfqws
+```bash
+tar xzf zapret-discord-youtube-linux-*-x86_64.tar.gz
+cd zapret-discord-youtube-linux
+./service.sh
+```
+
+Скрипт интерактивно предложит выбрать действие: запуск, управление сервисом, настройку конфигурации и т.д.
+
+Подобрать рабочую стратегию: `sudo ./quick_tune.sh` (см. [подбор стратегий](#автоматический-подбор-стратегий)).
+
+> 💡 **Работа без пароля:** `./service.sh setup-permissions` — настроит NOPASSWD для nft/iptables/nfqws
 
 > 💡 Что-то не работает? Сначала прочитайте раздел [Поддержка и помощь](#поддержка-и-помощь)
 
 ---
 
 **Требования:**
-- Работает только с **nftables**
-- Поддерживаемые архитектуры: **x86_64, ARM, MIPS, и др** (автоматическое определение)
+- **nftables** (по умолчанию) или **iptables**: выбирается автоматически, можно задать явно (`firewall_backend=` в `conf.env` или `-fb`)
+- `curl`, `git`
+- Поддерживаемые архитектуры: **x86_64, ARM, MIPS и др.** (автоматическое определение; готовый архив в релизах — только x86_64)
 
 ---
 
@@ -108,17 +121,29 @@ sudo ./service.sh update        # обновить сейчас
 1. **Запустить** — интерактивный выбор интерфейса, gamefilter и стратегии, запуск в текущем терминале
 2. **Управление сервисом** — установка/удаление/перезапуск системного сервиса
 3. **Изменить конфигурацию** — редактирование `conf.env`
+4. **Управление зависимостями** — загрузка nfqws и стратегий
+5. **Ярлык в меню приложений**
+6. **Работа без пароля** — NOPASSWD для nft/iptables/nfqws
+7. **Режим ipset** — переключение `Loaded` (список IP из `ipset-all.txt`) → `Any` (весь трафик на портах стратегии) → `None` (только списки доменов)
 
 ## Конфигурация (conf.env)
 
-Создайте файл `conf.env`:
+Создаётся интерактивно (`./service.sh config edit`) или вручную:
 
 ```bash
-strategy=general.bat
-interface=enp0s3
-gamefiltertcp=true
-gamefiterudp=true
+strategy=general_alt11.bat
+interface=any
+gamefiltertcp=false
+gamefilterudp=false
+firewall_backend=auto
 ```
+
+| Параметр | Значение |
+|---|---|
+| `strategy` | имя файла стратегии (`./service.sh strategy list`) |
+| `interface` | сетевой интерфейс или `any`. При VPN в режиме TUN — только физический (`enp4s0`, `wlan0`) |
+| `gamefiltertcp` / `gamefilterudp` | обход для игр на портах 1024–65535 (`true`/`false`) |
+| `firewall_backend` | `auto`, `nftables` или `iptables` (необязательно, по умолчанию `auto`) |
 
 ## Управление через CLI
 
@@ -137,8 +162,8 @@ gamefiterudp=true
 # Скачать рекомендованные версии (неинтерактивно)
 ./service.sh download-deps --default
 
-# Скачать конкретные версии
-./service.sh download-deps -z v72.9 -s main
+# Скачать конкретные версии (тег nfqws и тег/коммит стратегий Flowseal)
+./service.sh download-deps -z v72.13 -s 1.10.4
 
 # Показать доступные стратегии
 ./service.sh strategy list
@@ -156,6 +181,7 @@ gamefiterudp=true
 # Прямые параметры
 ./service.sh run -s general.bat -i enp0s3
 ./service.sh run -s general.bat -i enp0s3 -gt -gu  # с gamefiltertcp и gamefilterudp
+./service.sh run -s general.bat -fb iptables      # через iptables
 ```
 
 ### Управление системным сервисом
@@ -191,7 +217,8 @@ gamefiterudp=true
 # Установить конфигурацию напрямую
 ./service.sh config set general.bat
 ./service.sh config set general.bat enp0s3 -gt -gu  # с gamefiltertcp и gamefilterudp
-./service.sh config set discord -n             # без перезапуска сервиса
+./service.sh config set alt11 -n                    # короткое имя (general_alt11.bat), без перезапуска сервиса
+./service.sh config set general.bat -fb iptables    # бэкенд файрвола
 ```
 
 ### Создание ярлыка в меню приложений
@@ -209,8 +236,11 @@ gamefiterudp=true
 ### Утилиты
 
 ```bash
-# Остановить nfqws и очистить nftables
+# Остановить nfqws и очистить правила файрвола
 ./service.sh kill
+
+# Диагностика: правила на месте? доходят ли пакеты до nfqws? (результат в diag_result.txt)
+sudo ./diag.sh
 ```
 
 ---
@@ -218,11 +248,19 @@ gamefiterudp=true
 ## Автоматический подбор стратегий
 
 ```bash
+sudo ./quick_tune.sh               # все стратегии
+sudo ./quick_tune.sh alt11 exp     # только указанные
+```
+
+Быстрый неинтерактивный перебор: каждая стратегия запускается на несколько секунд, проверяются discord.com, gateway, CDN и media Discord, youtube.com и ytimg. Результат — таблица в терминале и в `quick_tune_results.txt`. Сервис на время проверки останавливается и потом запускается снова. Интерфейс берётся из `conf.env`.
+
+-----
+```bash
 ./auto_tune_youtube.sh
 ```
 
 Скрипт автоматически:
-1. Перебирает стратегии из `/custom-strategies` и `/zapret-latest` (начинающиеся на `general`)
+1. Перебирает все стратегии из `custom-strategies/` и `zapret-latest/`
 2. Тестирует доступ к YouTube
 3. Сохраняет результаты в `auto_tune_youtube_results.txt`
 4. Предлагает запустить или сохранить рабочую стратегию в `conf.env`
@@ -235,9 +273,9 @@ gamefiterudp=true
 ```
 
 Скрипт для проверки любого домена:
-1. Перебирает стратегии из `/custom-strategies` и `/zapret-latest` (начинающиеся на `general`)
+1. Перебирает все стратегии из `custom-strategies/` и `zapret-latest/`
 2. Тестирует доступ ко всем указанным через пробел доменам
-3. Сохраняет стратегии сработавшие только на все указанные домены в auto_tune_results.sh
+3. Сохраняет стратегии, сработавшие на все указанные домены, в `auto_tune_results.txt`
 
 > Функционал также экспериментальный
 
@@ -369,7 +407,7 @@ dinitctl log zapret_discord_youtube
 
 **Поиск рабочих стратегий и обмен опытом** — в [Discussions Flowseal](https://github.com/Flowseal/zapret-discord-youtube/discussions).
 
-**Pull Request приветствуются** (например, поддержка iptables)
+**Pull Request приветствуются.**
 
 ---
 

@@ -171,9 +171,9 @@ show_config_usage() {
     echo
     echo "Examples:"
     echo "    $(basename "$0") config show"
-    echo "    $(basename "$0") config set discord"
-    echo "    $(basename "$0") config set discord eth0 -g"
-    echo "    $(basename "$0") config set discord eth0 -fb iptables"
+    echo "    $(basename "$0") config set alt11"
+    echo "    $(basename "$0") config set general_alt11.bat eth0 -gt -gu"
+    echo "    $(basename "$0") config set alt11 eth0 -fb iptables"
 }
 
 # Обработчик команды config

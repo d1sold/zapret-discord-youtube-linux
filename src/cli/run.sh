@@ -29,7 +29,7 @@ show_run_usage() {
     echo "       Uses existing configuration file"
     echo
     echo "    3. Direct parameters:"
-    echo "       $(basename "$0") run -s discord -i eth0 -g"
+    echo "       $(basename "$0") run -s general_alt11.bat -i eth0 -gt"
     echo "       Specify all parameters directly"
 }
 
@@ -37,7 +37,7 @@ show_run_usage() {
 # Поддерживает 3 режима:
 # 1. Интерактивный: service.sh run
 # 2. Из конфига: service.sh run --config conf.env
-# 3. Прямые параметры: service.sh run -s discord -i eth0 -g
+# 3. Прямые параметры: service.sh run -s general_alt11.bat -i eth0 -gt
 run_zapret_command() {
     local use_config=""
     local use_strategy=""

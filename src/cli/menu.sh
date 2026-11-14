@@ -26,12 +26,12 @@ show_usage() {
     echo
     echo "Examples:"
     echo "    $(basename "$0") service install"
-    echo "    $(basename "$0") config set discord"
+    echo "    $(basename "$0") config set alt11"
     echo "    $(basename "$0") strategy list"
     echo "    $(basename "$0") download-deps"
     echo "    sudo $(basename "$0") update"
     echo "    $(basename "$0") desktop install"
-    echo "    $(basename "$0") run -s discord"
+    echo "    $(basename "$0") run -s general_alt11.bat"
 }
 
 # Основное меню управления
