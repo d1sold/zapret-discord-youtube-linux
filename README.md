@@ -19,6 +19,17 @@ Ubuntu 24.04 • Debian 12 • Arch Linux • Gentoo Linux
 
 </div>
 
+> [!NOTE]
+> Это модифицированная версия проекта [Sergeydigl3/zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux). Отличия:
+> - стратегии Flowseal **1.10.4** и nfqws **v72.13** по умолчанию;
+> - исправлен парсер `.bat`: больше не теряются профили, начинающиеся с `--filter-l7`/`--filter-l3` (EXP, ALT5), поддержаны `--wf-*` на отдельных строках;
+> - при обновлении стратегий сохраняются только пользовательские `*-user.txt`, свежие списки из релиза больше не затираются старыми, режим ipset сохраняется;
+> - `quick_tune.sh` — быстрый перебор стратегий с проверкой Discord и YouTube (`sudo ./quick_tune.sh` или `sudo ./quick_tune.sh alt11 exp`);
+> - `diag.sh` — проверка, что правила nftables на месте и пакеты доходят до nfqws.
+>
+> **Если у вас VPN в режиме TUN** (Throne, sing-box, Hiddify и т.п.), укажите в `conf.env` физический интерфейс (`interface=enp4s0` и т.п.) вместо `any`. Иначе nfqws обрабатывает ещё и трафик TUN, очередь забивается, и обход отваливается через несколько секунд после запуска.
+
+
 ---
 
 <div align="center">
