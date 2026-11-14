@@ -132,6 +132,7 @@ stop_nfqws() {
 setup_repository() {
     local user_lists_dir="$BASE_DIR/user-lists"
     local version="${1:-$MAIN_REPO_REV}"
+    local saved_ipset_mode=""
 
     if [ -d "$REPO_DIR" ]; then
         # В интерактивном режиме спрашиваем подтверждение
@@ -144,10 +145,23 @@ setup_repository() {
             fi
         fi
 
-        if [[ -d "$REPO_DIR/lists" && -d "$user_lists_dir" ]]; then
-            log "Копирование lists"
-            rm -f "$user_lists_dir"/*
-            cp "$REPO_DIR/lists"/* "$user_lists_dir/"  
+        # Сохраняем только пользовательские списки (*-user.txt). Остальные списки
+        # берутся свежими из новой версии, иначе старые перезаписали бы новые.
+        if [[ -d "$REPO_DIR/lists" ]]; then
+            mkdir -p "$user_lists_dir"
+            local f
+            for f in "$REPO_DIR/lists"/*-user.txt; do
+                [[ -f "$f" ]] || continue
+                [[ "$f" -ef "$user_lists_dir/$(basename "$f")" ]] && continue
+                log "Сохранение $(basename "$f")"
+                cp -f "$f" "$user_lists_dir/"
+            done
+            # Запоминаем режим ipset (Loaded / Any / None), чтобы восстановить после обновления
+            if grep -q "203.0.113.113/32" "$REPO_DIR/lists/ipset-all.txt" 2>/dev/null; then
+                saved_ipset_mode="none"
+            elif [[ -f "$REPO_DIR/lists/ipset-all.txt" && ! -s "$REPO_DIR/lists/ipset-all.txt" ]]; then
+                saved_ipset_mode="any"
+            fi
         fi
         log "Удаление существующего репозитория..."
         rm -rf "$REPO_DIR"
@@ -173,7 +187,7 @@ setup_repository() {
 
     chmod +x "$BASE_DIR/src/rename_bat.sh"
     rm -rf "$REPO_DIR/.git"
-    "$BASE_DIR/src/rename_bat.sh" || handle_error "Ошибка при переименовании файлов"
+    "$BASE_DIR/src/rename_bat.sh" "$REPO_DIR" || handle_error "Ошибка при переименовании файлов"
 
     # Создаём пользовательские списки (только если в стратегиях есть директория lists)
     if [[ -d "$REPO_DIR/lists" ]]; then
@@ -194,6 +208,22 @@ setup_repository() {
         for file in "$user_lists_dir"/*; do
             ln -f "$file" "$REPO_DIR/lists/" 2>/dev/null || true
         done
+
+        # Восстанавливаем режим ipset
+        local ipset_file="$REPO_DIR/lists/ipset-all.txt"
+        if [[ -n "$saved_ipset_mode" && -f "$ipset_file" ]]; then
+            # Бэкап полного списка делаем только если в новой версии он лежит в ipset-all.txt
+            # (в 1.10.x полный список уже поставляется в ipset-all.txt.backup)
+            if [[ -s "$ipset_file" ]] && ! grep -q "203.0.113.113/32" "$ipset_file"; then
+                cp -f "$ipset_file" "$ipset_file.backup"
+            fi
+            if [[ "$saved_ipset_mode" == "none" ]]; then
+                echo "203.0.113.113/32" > "$ipset_file"
+            else
+                : > "$ipset_file"
+            fi
+            log "Режим ipset восстановлен: $saved_ipset_mode"
+        fi
     fi
 }
 
@@ -372,23 +402,53 @@ parse_bat_file() {
     debug_log "TCP ports: $tcp_ports"
     debug_log "UDP ports: $udp_ports"
 
-    # Парсим с помощью grep -oP (Perl regex)
-    nfqws_params=()
-    while IFS= read -r match; do
-        if [[ "$match" =~ --filter-(tcp|udp)=([0-9,%-]+)[[:space:]]+(.*) ]]; then
-            local protocol="${BASH_REMATCH[1]}"
-            local ports="${BASH_REMATCH[2]}"
-            local nfqws_args="${BASH_REMATCH[3]}"
+    # Собираем командную строку winws: склеиваем строки, продолженные через "^"
+    local cmd
+    cmd=$(printf '%s\n' "$content" \
+        | sed -e ':a' -e '/\^[[:space:]]*$/{N;s/\^[[:space:]]*\n/ /;ba}' \
+        | awk '
+            !on && /--wf-tcp=/ { on = 1; out = $0; next }
+            on && /^[[:space:]]*$/ { next }
+            on && /^[[:space:]]*--/ { out = out " " $0; next }
+            on { exit }
+            END { print out }')
+    # Отрезаем 'start "..." /min "bin/winws.exe"' и параметры WinDivert (--wf-*),
+    # их роль на Linux выполняют правила nftables/iptables
+    [[ "$cmd" == *winws.exe* ]] && cmd="${cmd#*winws.exe}"
+    cmd="${cmd#\"}"
+    cmd=$(printf '%s' "$cmd" | sed -E -e 's/--wf-(tcp|udp|l3)=[^[:space:]]*//g' -e 's/(^|[[:space:]])\^([[:space:]]|$)/ /g')
 
-            # Очищаем лишние пробелы
-            nfqws_args=$(echo "$match" | xargs)
-            nfqws_args="${nfqws_args//=^!/=!}"
-
-            nfqws_params+=("$nfqws_args")
-            debug_log "Matched protocol: $protocol, ports: $ports"
-            debug_log "NFQWS parameters: $nfqws_args"
+    # Делим на профили по --new. Профиль может начинаться с любого фильтра
+    # (--filter-tcp/udp/l3/l7, --hostlist...), поэтому не привязываемся к --filter-tcp/udp
+    local sections=()
+    local section
+    while IFS= read -r section; do
+        section=$(printf '%s' "$section" | xargs)
+        [[ -z "$section" ]] && continue
+        # Профиль с незаменённой переменной (например выключенный %GameFilterTCP%) пропускаем
+        if [[ "$section" =~ %[A-Za-z_~0-9]+% ]]; then
+            debug_log "Skipping profile with unresolved variable: $section"
+            continue
         fi
-    done < <(echo "$content" | grep -oP -- '--filter-(tcp|udp)=([0-9,-]+)\s+(?:[\s\S]*?--new|.*)')
+        section="${section//=^!/=!}"
+        sections+=("$section")
+    done < <(printf '%s\n' "$cmd" | sed -E 's/(^|[[:space:]])--new([[:space:]]|$)/\n/g')
+
+    nfqws_params=()
+    local i last=$(( ${#sections[@]} - 1 ))
+    for i in "${!sections[@]}"; do
+        if (( i < last )); then
+            nfqws_params+=("${sections[$i]} --new")
+        else
+            nfqws_params+=("${sections[$i]}")
+        fi
+        debug_log "NFQWS parameters: ${nfqws_params[-1]}"
+    done
+
+    if [ ${#nfqws_params[@]} -eq 0 ]; then
+        echo "ERROR: no nfqws profiles found in $file"
+        exit 1
+    fi
 }
 
 # -----------------------------------------------------------------------------
