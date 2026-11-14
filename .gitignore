@@ -5,3 +5,7 @@ nfqws
 auto_tune_youtube_results.txt
 conf.env.backup
 auto_tune_results.txt
+conf.env.before-*
+quick_tune_results.txt
+diag_result.txt
+nfqws.v*
