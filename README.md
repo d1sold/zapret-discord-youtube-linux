@@ -2,33 +2,28 @@
 
 # 🎧 Zapret Discord YouTube Linux 📺
 
-### Plug-And-Play адаптер для обхода замедления YouTube на Linux
+### Обход блокировок Discord и YouTube на Linux
 
-На базе стратегий [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) и [zapret](https://github.com/bol-van/zapret) от bol-van
+Стратегии [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) **1.10.4** · [nfqws](https://github.com/bol-van/zapret) **v72.13** от bol-van
 
-**Проверено на:**
-Ubuntu 24.04 • Debian 12 • Arch Linux • Gentoo Linux
+Форк [Sergeydigl3/zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux) с обновлёнными стратегиями и исправлениями
 
-[![Telegram Channel](https://img.shields.io/badge/Telegram-Канал-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/+oOPnF-TKMAIxMjg6)
-[![Telegram Chat](https://img.shields.io/badge/Telegram-Чат-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/+mPohxYQQdZoyMjRi)
-
-[![Boosty](https://img.shields.io/badge/Boosty-Сказать_спасибо-FF6154?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTEyIDI0QzE4LjYyNzQgMjQgMjQgMTguNjI3NCAyNCAxMkMyNCA1LjM3MjU4IDE4LjYyNzQgMCAxMiAwQzUuMzcyNTggMCAwIDUuMzcyNTggMCAxMkMwIDE4LjYyNzQgNS4zNzI1OCAyNCAxMiAyNFoiIGZpbGw9IndoaXRlIi8+Cjwvc3ZnPgo=&logoColor=white)](https://boosty.to/sergeydigl3/about)
-
-[![GitHub stars](https://img.shields.io/github/stars/Sergeydigl3/zapret-discord-youtube-linux?style=social)](https://github.com/Sergeydigl3/zapret-discord-youtube-linux/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/Sergeydigl3/zapret-discord-youtube-linux?style=social)](https://github.com/Sergeydigl3/zapret-discord-youtube-linux/network/members)
+[![Release](https://img.shields.io/github/v/release/d1sold/zapret-discord-youtube-linux?style=for-the-badge)](https://github.com/d1sold/zapret-discord-youtube-linux/releases/latest)
+[![Flowseal](https://img.shields.io/badge/Flowseal-1.10.4-blue?style=for-the-badge)](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.4)
+[![nfqws](https://img.shields.io/badge/nfqws-v72.13-blue?style=for-the-badge)](https://github.com/bol-van/zapret/releases/tag/v72.13)
 
 </div>
 
-> [!NOTE]
-> Это модифицированная версия проекта [Sergeydigl3/zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux). Отличия:
-> - стратегии Flowseal **1.10.4** и nfqws **v72.13** по умолчанию;
-> - исправлен парсер `.bat`: больше не теряются профили, начинающиеся с `--filter-l7`/`--filter-l3` (EXP, ALT5), поддержаны `--wf-*` на отдельных строках;
-> - при обновлении стратегий сохраняются только пользовательские `*-user.txt`, свежие списки из релиза больше не затираются старыми, режим ipset сохраняется;
-> - `quick_tune.sh` — быстрый перебор стратегий с проверкой Discord и YouTube (`sudo ./quick_tune.sh` или `sudo ./quick_tune.sh alt11 exp`);
-> - `diag.sh` — проверка, что правила nftables на месте и пакеты доходят до nfqws.
->
-> **Если у вас VPN в режиме TUN** (Throne, sing-box, Hiddify и т.п.), укажите в `conf.env` физический интерфейс (`interface=enp4s0` и т.п.) вместо `any`. Иначе nfqws обрабатывает ещё и трафик TUN, очередь забивается, и обход отваливается через несколько секунд после запуска.
+## Что изменено относительно оригинала
 
+- стратегии Flowseal **1.10.4** и nfqws **v72.13** по умолчанию (в оригинале 1.9.9a и v72.9);
+- исправлен парсер `.bat`: больше не теряются профили, начинающиеся с `--filter-l7`/`--filter-l3` (EXP, ALT5), поддержаны `--wf-*` на отдельных строках;
+- при обновлении стратегий сохраняются только пользовательские `*-user.txt`: свежие списки из релиза больше не затираются старыми, режим ipset сохраняется;
+- `quick_tune.sh` — быстрый перебор стратегий с проверкой Discord и YouTube (`sudo ./quick_tune.sh` или `sudo ./quick_tune.sh alt11 exp`);
+- `diag.sh` — проверка, что правила nftables на месте и пакеты доходят до nfqws.
+
+> [!WARNING]
+> **VPN в режиме TUN** (Throne, sing-box, Hiddify и т.п.): укажите в `conf.env` физический интерфейс (`interface=enp4s0`, `wlan0` и т.п.) вместо `any`. Иначе nfqws обрабатывает ещё и трафик TUN, очередь забивается, и обход отваливается через несколько секунд после запуска.
 
 ---
 
@@ -42,7 +37,7 @@ Ubuntu 24.04 • Debian 12 • Arch Linux • Gentoo Linux
 ## Быстрый старт
 
 ```bash
-git clone https://github.com/Sergeydigl3/zapret-discord-youtube-linux.git
+git clone https://github.com/d1sold/zapret-discord-youtube-linux.git
 cd zapret-discord-youtube-linux
 
 ./service.sh download-deps --default
@@ -67,14 +62,14 @@ cd zapret-discord-youtube-linux
 
 Адаптер по умолчанию использует:
 - **nfqws**: v72.13 (рекомендованная версия, прописана в `src/lib/constants.sh` как `ZAPRET_RECOMMENDED_VERSION`)
-- **Стратегии**: [коммит ef19845a801e4e743f7bdfdbd58f9745c6adbd60](https://github.com/Flowseal/zapret-discord-youtube/commit/ef19845a801e4e743f7bdfdbd58f9745c6adbd60) (прописан в `src/lib/constants.sh` как `MAIN_REPO_REV`)
+- **Стратегии**: Flowseal [1.10.4](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.4) (прописан в `src/lib/constants.sh` как `MAIN_REPO_REV`)
 
 Вы можете изменить версии:
 - Интерактивно: `./service.sh download-deps` (выбор из доступных версий)
-- Напрямую: `./service.sh download-deps -z v72.9 -s main`
+- Напрямую: `./service.sh download-deps -z v72.13 -s 1.10.4`
 - В коде: отредактируйте константы в `src/lib/constants.sh`
 
-Если текущая версия не работает, попробуйте [стабильные релизы](https://github.com/Sergeydigl3/zapret-discord-youtube-linux/releases).
+Если текущая версия не работает, попробуйте [релизы](https://github.com/d1sold/zapret-discord-youtube-linux/releases).
 
 **Сторонние проекты:**
 - [Версия от Snowy-Fluffy](https://github.com/Snowy-Fluffy/zapret.installer)
@@ -345,40 +340,30 @@ dinitctl log zapret_discord_youtube
 2. Попробуйте другие стратегии или воспользуйтесь [автоматическим подбором](#автоматический-подбор-стратегий)
 3. Проверьте [Discussions](https://github.com/Flowseal/zapret-discord-youtube/discussions) — там обсуждают рабочие решения
 
-### Когда создавать Issue/Discussion у меня
+### Когда создавать Issue здесь
 
-**Когда писать в [Issues](https://github.com/Sergeydigl3/zapret-discord-youtube-linux/issues):**
+**Когда писать в [Issues](https://github.com/d1sold/zapret-discord-youtube-linux/issues):**
 - Ошибки в работе **скрипта адаптера**
 - Вопросы по работе **скрипта адаптера**
 - Предложение добавить стратегию в custom-strategies
 
-**Когда писать в [Discussions](https://github.com/Sergeydigl3/zapret-discord-youtube-linux/discussions):**
-- Не работает YouTube или другой сайт (после проверки репозитория Flowseal)
-- Поиск рабочих стратегий
-- Обмен опытом
+**Поиск рабочих стратегий и обмен опытом** — в [Discussions Flowseal](https://github.com/Flowseal/zapret-discord-youtube/discussions).
 
 **Pull Request приветствуются** (например, поддержка iptables)
 
 ---
 
-## Контрибьюторы
+## Авторы и благодарности
 
-<div align="center">
+- **[Sergeydigl3](https://github.com/Sergeydigl3)** — автор оригинального Linux-адаптера [zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux), на котором основан этот форк. Поддержать автора оригинала:
 
-**Спасибо всем, кто улучшает проект!** 🎉
+  [![Telegram Channel](https://img.shields.io/badge/Telegram-Канал-2CA5E0?style=flat&logo=telegram&logoColor=white)](https://t.me/+oOPnF-TKMAIxMjg6)
+  [![Telegram Chat](https://img.shields.io/badge/Telegram-Чат-2CA5E0?style=flat&logo=telegram&logoColor=white)](https://t.me/+mPohxYQQdZoyMjRi)
+  [![Boosty](https://img.shields.io/badge/Boosty-Сказать_спасибо-FF6154?style=flat&logo=data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTEyIDI0QzE4LjYyNzQgMjQgMjQgMTguNjI3NCAyNCAxMkMyNCA1LjM3MjU4IDE4LjYyNzQgMCAxMiAwQzUuMzcyNTggMCAwIDUuMzcyNTggMCAxMkMwIDE4LjYyNzQgNS4zNzI1OCAyNCAxMiAyNFoiIGZpbGw9IndoaXRlIi8+Cjwvc3ZnPgo=&logoColor=white)](https://boosty.to/sergeydigl3/about)
 
-<a href="https://github.com/Sergeydigl3/zapret-discord-youtube-linux/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Sergeydigl3/zapret-discord-youtube-linux" alt="Contributors" />
-</a>
+  Контрибьюторы оригинала:
 
-Хотите видеть здесь свое имя? Сделайте [Pull Request](https://github.com/Sergeydigl3/zapret-discord-youtube-linux/pulls)!
+  <a href="https://github.com/Sergeydigl3/zapret-discord-youtube-linux/graphs/contributors"><img src="https://contrib.rocks/image?repo=Sergeydigl3/zapret-discord-youtube-linux" alt="Contributors" /></a>
 
-</div>
-
----
-
-<div align="center">
-
-[![Star History Chart](https://api.star-history.com/svg?repos=Sergeydigl3/zapret-discord-youtube-linux&type=Date)](https://star-history.com/#Sergeydigl3/zapret-discord-youtube-linux&Date)
-
-</div>
+- **[Flowseal](https://github.com/Flowseal/zapret-discord-youtube)** — стратегии обхода.
+- **[bol-van](https://github.com/bol-van/zapret)** — zapret / nfqws (MIT).
