@@ -1,0 +1,149 @@
+name: Auto release (Flowseal / nfqws)
+
+# Раз в сутки проверяет новые релизы Flowseal и bol-van/zapret. Если вышла
+# новая версия: обновляет версии в коде и README, проверяет все стратегии
+# через nfqws --dry-run, коммитит в main и публикует релиз с готовым архивом.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Собрать релиз, даже если новых версий нет'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Только проверить и собрать архив, без коммита и релиза'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check upstream versions
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cur_s=$(grep -oP '^MAIN_REPO_REV="\K[^"]+' src/lib/constants.sh)
+          cur_n=$(grep -oP '^ZAPRET_RECOMMENDED_VERSION="\K[^"]+' src/lib/constants.sh)
+          new_s=$(gh api repos/Flowseal/zapret-discord-youtube/releases/latest --jq .tag_name)
+          new_n=$(gh api repos/bol-van/zapret/releases/latest --jq .tag_name)
+          newer() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -V | tail -1)" == "${2#v}" ]]; }
+          changed=false
+          newer "$cur_s" "$new_s" && changed=true || new_s="$cur_s"
+          newer "$cur_n" "$new_n" && changed=true || new_n="$cur_n"
+          [[ "${{ inputs.force }}" == "true" ]] && changed=true
+          echo "Flowseal: $cur_s -> $new_s, nfqws: $cur_n -> $new_n, changed=$changed"
+          {
+            echo "cur_s=$cur_s"; echo "cur_n=$cur_n"
+            echo "new_s=$new_s"; echo "new_n=$new_n"
+            echo "changed=$changed"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bump versions
+        if: steps.v.outputs.changed == 'true'
+        env:
+          CUR_S: ${{ steps.v.outputs.cur_s }}
+          CUR_N: ${{ steps.v.outputs.cur_n }}
+          NEW_S: ${{ steps.v.outputs.new_s }}
+          NEW_N: ${{ steps.v.outputs.new_n }}
+        run: |
+          esc() { printf '%s' "$1" | sed 's/[.]/\\./g'; }
+          sed -i "s/^MAIN_REPO_REV=.*/MAIN_REPO_REV=\"$NEW_S\"/; s/^ZAPRET_RECOMMENDED_VERSION=.*/ZAPRET_RECOMMENDED_VERSION=\"$NEW_N\"/" src/lib/constants.sh
+          if [[ "$CUR_S" != "$NEW_S" ]]; then
+            sed -i "s/$(esc "$CUR_S")\b/$NEW_S/g" README.md
+          fi
+          if [[ "$CUR_N" != "$NEW_N" ]]; then
+            sed -i "s/$(esc "$CUR_N")\b/$NEW_N/g" README.md src/cli/download.sh
+          fi
+          git diff --stat
+
+      - name: Pick release tag
+        if: steps.v.outputs.changed == 'true'
+        id: tag
+        env:
+          NEW_S: ${{ steps.v.outputs.new_s }}
+        run: |
+          n=1
+          while git rev-parse -q --verify "refs/tags/v${NEW_S}-${n}" >/dev/null; do n=$((n+1)); done
+          echo "tag=v${NEW_S}-${n}" >> "$GITHUB_OUTPUT"
+          echo "Тег: v${NEW_S}-${n}"
+
+      - name: Commit version bump
+        if: steps.v.outputs.changed == 'true'
+        env:
+          NEW_S: ${{ steps.v.outputs.new_s }}
+          NEW_N: ${{ steps.v.outputs.new_n }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "Автообновление: Flowseal $NEW_S, nfqws $NEW_N"
+          fi
+
+      - name: Build and validate release archive
+        if: steps.v.outputs.changed == 'true'
+        id: build
+        run: ./ci/build_release.sh "${{ steps.tag.outputs.tag }}" dist
+
+      - name: Upload archive (dry run)
+        if: steps.v.outputs.changed == 'true' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-archive
+          path: dist/*.tar.gz
+
+      - name: Push and publish release
+        if: steps.v.outputs.changed == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          CUR_S: ${{ steps.v.outputs.cur_s }}
+          CUR_N: ${{ steps.v.outputs.cur_n }}
+          NEW_S: ${{ steps.v.outputs.new_s }}
+          NEW_N: ${{ steps.v.outputs.new_n }}
+          COUNT: ${{ steps.build.outputs.strategies }}
+        run: |
+          git push origin HEAD:main
+          git tag -a "$TAG" -m "Flowseal $NEW_S + nfqws $NEW_N"
+          git push origin "$TAG"
+          archive=$(ls dist/*.tar.gz)
+          name=$(basename "$archive")
+          changes=""
+          [[ "$CUR_S" != "$NEW_S" ]] && changes+="- Стратегии Flowseal: $CUR_S → [$NEW_S](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/$NEW_S)"$'\n'
+          [[ "$CUR_N" != "$NEW_N" ]] && changes+="- nfqws: $CUR_N → [$NEW_N](https://github.com/bol-van/zapret/releases/tag/$NEW_N)"$'\n'
+          [[ -z "$changes" ]] && changes="- Пересборка без смены версий"$'\n'
+          cat > notes.md <<EOF
+          Автоматический релиз: стратегии **Flowseal $NEW_S** и **nfqws $NEW_N**.
+
+          ## Что изменилось
+          $changes
+          Все $COUNT стратегий general* проверены через \`nfqws --dry-run\`. Проверка на реальной сети не проводилась: если текущая стратегия перестала работать, подберите новую через \`sudo ./quick_tune.sh\`.
+
+          ## Установка
+          **Готовый архив (x86_64):**
+          \`\`\`bash
+          tar xzf $name
+          cd zapret-discord-youtube-linux
+          ./service.sh
+          \`\`\`
+
+          **Обновить существующую установку:** \`sudo ./service.sh update\` (с проверкой Discord/YouTube и откатом).
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "$TAG" "$archive" --title "$TAG · Flowseal $NEW_S + nfqws $NEW_N" --notes-file notes.md --latest

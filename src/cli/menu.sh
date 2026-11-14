@@ -13,6 +13,7 @@ show_usage() {
     echo "    config         Manage configuration"
     echo "    strategy       Manage strategies"
     echo "    download-deps  Download/update dependencies (zapret + strategies)"
+    echo "    update         Auto-update adapter, strategies and nfqws (with rollback)"
     echo "    desktop        Manage desktop shortcut"
     echo "    run            Run interactively (without installing service)"
     echo "    setup-permissions  Setup NOPASSWD for nft/iptables/nfqws"
@@ -28,6 +29,7 @@ show_usage() {
     echo "    $(basename "$0") config set discord"
     echo "    $(basename "$0") strategy list"
     echo "    $(basename "$0") download-deps"
+    echo "    sudo $(basename "$0") update"
     echo "    $(basename "$0") desktop install"
     echo "    $(basename "$0") run -s discord"
 }

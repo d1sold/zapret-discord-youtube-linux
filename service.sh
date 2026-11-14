@@ -19,6 +19,7 @@ source "$HOME_DIR_PATH/src/lib/desktop.sh"
 source "$HOME_DIR_PATH/src/lib/permissions.sh"
 source "$HOME_DIR_PATH/src/lib/ipswitch.sh"
 source "$HOME_DIR_PATH/src/lib/firewall.sh"
+source "$HOME_DIR_PATH/src/lib/update.sh"
 
 # Подключаем CLI модули
 source "$HOME_DIR_PATH/src/cli/menu.sh"
@@ -29,6 +30,7 @@ source "$HOME_DIR_PATH/src/cli/download.sh"
 source "$HOME_DIR_PATH/src/cli/desktop.sh"
 source "$HOME_DIR_PATH/src/cli/run.sh"
 source "$HOME_DIR_PATH/src/cli/permissions.sh"
+source "$HOME_DIR_PATH/src/cli/update.sh"
 
 check_dependencies
 
@@ -49,6 +51,10 @@ case "${1:-}" in
     download-deps)
         shift
         handle_download_deps_command "$@"
+        ;;
+    update)
+        shift
+        handle_update_command "$@"
         ;;
     desktop)
         shift
