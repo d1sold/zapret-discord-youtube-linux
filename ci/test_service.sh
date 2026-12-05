@@ -79,7 +79,7 @@ test_install() {
     sleep 2
 
     # Проверяем статус
-    if "$BASE_DIR/service.sh" service status 2>&1 | grep -q "активен"; then
+    if "$BASE_DIR/service.sh" service status 2>&1 | grep -Fxq "Статус: Сервис установлен и активен."; then
         print_status ok "Сервис установлен и активен"
     else
         print_status fail "Сервис не активен после установки"
@@ -138,7 +138,7 @@ test_start() {
     sleep 2
 
     # Проверяем статус
-    if "$BASE_DIR/service.sh" service status 2>&1 | grep -q "активен"; then
+    if "$BASE_DIR/service.sh" service status 2>&1 | grep -Fxq "Статус: Сервис установлен и активен."; then
         print_status ok "Сервис запущен"
     else
         print_status fail "Сервис не запустился"
@@ -163,7 +163,7 @@ test_restart() {
     sleep 2
 
     # Проверяем статус
-    if "$BASE_DIR/service.sh" service status 2>&1 | grep -q "активен"; then
+    if "$BASE_DIR/service.sh" service status 2>&1 | grep -Fxq "Статус: Сервис установлен и активен."; then
         print_status ok "Сервис перезапущен"
     else
         print_status fail "Сервис не активен после перезапуска"
@@ -276,6 +276,9 @@ main() {
         exit 0
     else
         print_status fail "Некоторые тесты провалены!"
+        if [[ "$(cat /proc/1/comm)" == systemd ]]; then
+            sudo journalctl -u zapret_discord_youtube.service --no-pager -n 100 || true
+        fi
         exit 1
     fi
 }

@@ -128,8 +128,13 @@ EOF
     (cd "$BASE_DIR" && timeout 10 ./service.sh run --config "$tmp_conf" > "$log_file" 2>&1) &
     local run_pid=$!
 
-    # Ждём сообщения "Настройка успешно завершена" с tail (без polling)
-    timeout 5 tail -f "$log_file" 2>/dev/null | grep -q "Настройка успешно завершена" || true
+    # Wait for the CLI to be ready, or report its startup error immediately.
+    local attempt
+    for ((attempt=0; attempt<50; attempt++)); do
+        grep -q "Настройка успешно завершена" "$log_file" && break
+        kill -0 "$run_pid" 2>/dev/null || break
+        sleep 0.1
+    done
 
     # 4. Проверка что nfqws2 запустился
     if check_nfqws2_running; then
