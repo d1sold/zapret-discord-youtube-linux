@@ -61,7 +61,7 @@ change_ipset(){
 tcp_check() {
     local domain=$1
     local result exit_code
-    result=$(curl -s -o /dev/null -L -w "%{http_code}" --connect-timeout 3 --max-time 5 --tlsv1.3 --http2 "$domain")
+    result=$(curl --noproxy '*' -s -o /dev/null -L -w "%{http_code}" --connect-timeout 3 --max-time 5 --tlsv1.3 --http2 "$domain")
     exit_code=$?
     if [[ $exit_code -eq 0 && "$result" =~ ^(200|301|302|307|308|404|403|405)$ ]]; then
         return 0
@@ -73,7 +73,7 @@ tcp_check() {
 quic_check() {
     local domain=$1
     local result exit_code
-    result=$(curl -s -o /dev/null -L -w "%{http_code}" --connect-timeout 3 --max-time 5 --http3 "$domain")
+    result=$(curl --noproxy '*' -s -o /dev/null -L -w "%{http_code}" --connect-timeout 3 --max-time 5 --http3 "$domain")
     exit_code=$?
     if [[ $exit_code -eq 0 && "$result" =~ ^(200|301|302|307|308|404|403|405)$ ]]; then
         return 0

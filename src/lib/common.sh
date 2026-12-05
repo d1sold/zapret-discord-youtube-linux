@@ -10,6 +10,7 @@ _COMMON_SH_LOADED=1
 
 # Подключаем константы
 source "$(dirname "${BASH_SOURCE[0]}")/constants.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/strategy.sh"
 
 # Флаг отладки (можно переопределить в скрипте)
 DEBUG=${DEBUG:-false}
@@ -94,6 +95,9 @@ load_config() {
         handle_error "Файл конфигурации $conf_file не найден"
     fi
 
+    youtube_ws=ws-disorder
+    gamefiltertcp_ports="$GAME_FILTER_PORTS"
+    gamefilterudp_ports="$GAME_FILTER_PORTS"
     source "$conf_file"
 
     if [[ -z "$interface" ]] || [[ -z "$gamefiltertcp" ]] || [[ -z "$gamefilterudp" ]] || [[ -z "$strategy" ]]; then
@@ -109,7 +113,7 @@ load_config() {
 # -----------------------------------------------------------------------------
 
 check_nfqws_status() {
-    if pgrep -f "nfqws" >/dev/null; then
+    if pgrep -x 'nfqws2?' >/dev/null; then
         echo "Демоны nfqws запущены."
     else
         echo "Демоны nfqws не запущены."
@@ -118,7 +122,7 @@ check_nfqws_status() {
 
 # Остановка всех процессов nfqws
 stop_nfqws() {
-    elevate pkill -f nfqws 2>/dev/null || true
+    elevate pkill -x 'nfqws2?' 2>/dev/null || true
 }
 
 # -----------------------------------------------------------------------------
@@ -129,10 +133,10 @@ stop_nfqws() {
 # Требует: REPO_DIR, REPO_URL, MAIN_REPO_REV, BASE_DIR, INTERACTIVE_MODE (опционально)
 # Аргументы:
 #   $1 - версия (коммит/тег/ветка), по умолчанию MAIN_REPO_REV
-setup_repository() {
+setup_repository() (
     local user_lists_dir="$BASE_DIR/user-lists"
     local version="${1:-$MAIN_REPO_REV}"
-    local saved_ipset_mode=""
+    local saved_ipset_mode="" tmp
 
     if [ -d "$REPO_DIR" ]; then
         # В интерактивном режиме спрашиваем подтверждение
@@ -161,12 +165,16 @@ setup_repository() {
                 saved_ipset_mode="none"
             elif [[ -f "$REPO_DIR/lists/ipset-all.txt" && ! -s "$REPO_DIR/lists/ipset-all.txt" ]]; then
                 saved_ipset_mode="any"
+            elif [[ -s "$REPO_DIR/lists/ipset-all.txt" ]]; then
+                saved_ipset_mode="loaded"
             fi
         fi
-        log "Удаление существующего репозитория..."
-        rm -rf "$REPO_DIR"
     fi
 
+    tmp=$(mktemp -d "$BASE_DIR/.flowseal-download.XXXXXX") || return 1
+    trap 'rm -rf -- "$tmp"' EXIT
+    local destination="$REPO_DIR"
+    local REPO_DIR="$tmp/strategies"
     log "Клонирование репозитория (версия: $version)..."
 
     # Проверяем, является ли версия хешем коммита (40 символов hex)
@@ -181,13 +189,12 @@ setup_repository() {
         cd - > /dev/null
     else
         # Для тега или ветки используем shallow clone
-        git clone --branch "$version" --depth 1 "$REPO_URL" "$REPO_DIR" || \
+        git clone --branch "$version" --depth 1 -- "$REPO_URL" "$REPO_DIR" || \
             handle_error "Ошибка при клонировании репозитория. Проверьте, что версия '$version' существует."
     fi
 
-    chmod +x "$BASE_DIR/src/rename_bat.sh"
     rm -rf "$REPO_DIR/.git"
-    "$BASE_DIR/src/rename_bat.sh" "$REPO_DIR" || handle_error "Ошибка при переименовании файлов"
+    bash "$BASE_DIR/src/rename_bat.sh" "$REPO_DIR" || handle_error "Ошибка при переименовании файлов"
 
     # Создаём пользовательские списки (только если в стратегиях есть директория lists)
     if [[ -d "$REPO_DIR/lists" ]]; then
@@ -217,15 +224,31 @@ setup_repository() {
             if [[ -s "$ipset_file" ]] && ! grep -q "203.0.113.113/32" "$ipset_file"; then
                 cp -f "$ipset_file" "$ipset_file.backup"
             fi
-            if [[ "$saved_ipset_mode" == "none" ]]; then
-                echo "203.0.113.113/32" > "$ipset_file"
-            else
-                : > "$ipset_file"
-            fi
+            case "$saved_ipset_mode" in
+                none) echo "203.0.113.113/32" > "$ipset_file" ;;
+                any) : > "$ipset_file" ;;
+                loaded)
+                    [[ -s "$ipset_file.backup" ]] || handle_error "В Flowseal нет полного ipset"
+                    cp -f "$ipset_file.backup" "$ipset_file" || return 1
+                    ;;
+            esac
             log "Режим ipset восстановлен: $saved_ipset_mode"
         fi
     fi
-}
+    if [[ ! -f "$REPO_DIR/general.bat" || ! -d "$REPO_DIR/lists" ]]; then
+        handle_error "В загрузке Flowseal отсутствуют стратегии или списки"
+    fi
+    if [[ -e "$destination" ]]; then
+        mv -T -- "$destination" "$tmp/previous" || return 1
+    fi
+    if ! mv -T -- "$REPO_DIR" "$destination"; then
+        if [[ -e "$tmp/previous" ]] && ! mv -T -- "$tmp/previous" "$destination"; then
+            trap - EXIT
+            echo "Резервная копия стратегий осталась в $tmp/previous" >&2
+        fi
+        return 1
+    fi
+)
 
 # Проверка и создание конфига (helper для install_service и desktop)
 ensure_config_exists() {
@@ -272,27 +295,19 @@ show_strategies() {
 # Валидация и нормализация названия стратегии
 # Возвращает 0 и выводит нормализованное имя, или 1 при ошибке
 normalize_strategy() {
-    local s="$1"
-
-    # Поиск точного совпадения
-    local exact_match
-    exact_match=$(get_strategies | grep -E "^(${s}|${s}\\.bat|general_${s}|general_${s}\\.bat)$" | head -n1)
-
-    if [ -n "$exact_match" ]; then
-        echo "$exact_match"
-        return 0
-    fi
-
-    # Регистронезависимый поиск
-    local case_insensitive_match
-    case_insensitive_match=$(get_strategies | grep -i -E "^(${s}|${s}\\.bat|general_${s}|general_${s}\\.bat)$" | head -n1)
-
-    if [ -n "$case_insensitive_match" ]; then
-        echo "$case_insensitive_match"
-        return 0
-    fi
-
-    return 1
+    local requested="$1" candidate match insensitive=""
+    while IFS= read -r candidate; do
+        for match in "$requested" "$requested.bat" "general_$requested" "general_$requested.bat"; do
+            if [[ "$candidate" == "$match" ]]; then
+                printf '%s\n' "$candidate"
+                return 0
+            fi
+            if [[ -z "$insensitive" && "${candidate,,}" == "${match,,}" ]]; then
+                insensitive="$candidate"
+            fi
+        done
+    done < <(get_strategies)
+    [[ -n "$insensitive" ]] && printf '%s\n' "$insensitive"
 }
 
 # Интерактивный выбор стратегии
@@ -320,7 +335,9 @@ done
 get_strategy_path() {
     local strategy="$1"
 
-    if [ -f "$CUSTOM_STRATEGIES_DIR/$strategy" ]; then
+    if [[ -f "$REPO_DIR/lua/blobs.lua" && -f "$CUSTOM_STRATEGIES_DIR/zapret2/$strategy" ]]; then
+        echo "$CUSTOM_STRATEGIES_DIR/zapret2/$strategy"
+    elif [ -f "$CUSTOM_STRATEGIES_DIR/$strategy" ]; then
         echo "$CUSTOM_STRATEGIES_DIR/$strategy"
     elif [ -f "$REPO_DIR/$strategy" ]; then
         echo "$REPO_DIR/$strategy"
@@ -329,154 +346,13 @@ get_strategy_path() {
     fi
 }
 
-# -----------------------------------------------------------------------------
-# Парсинг .bat файлов стратегий
-# -----------------------------------------------------------------------------
-
-# Парсинг параметров из bat файла
-# Устанавливает глобальные переменные: tcp_ports, udp_ports, nfqws_params[]
-# Требует: USE_GAME_FILTER, GAME_FILTER_PORTS
-parse_bat_file() {
-    local file="$1"
-    local bin_path="bin/"
-    debug_log "Parsing .bat file: $file"
-
-    # Читаем весь файл целиком
-    local content=$(cat "$file" | tr -d '\r')
-
-    debug_log "File content loaded"
-
-    # Заменяем переменные
-    content="${content//%BIN%/$bin_path}"
-    content="${content//%LISTS%/lists/}"
-
-    # Обрабатываем GameFilter
-    if [ "$USE_GAME_FILTER" = true ]; then
-        content="${content//%GameFilter%/$GAME_FILTER_PORTS}"
-        #TCP and UDP
-        if [ "$USE_GAME_FILTER_TCP" = true ]; then
-            content="${content//%GameFilterTCP%/$GAME_FILTER_PORTS}"
-        else
-            content="${content//%GameFilterTCP%/$GAME_FILTER_OFF_PORTS}"
-        fi
-
-        if [ "$USE_GAME_FILTER_UDP" = true ]; then
-            content="${content//%GameFilterUDP%/$GAME_FILTER_PORTS}"
-        else
-            content="${content//%GameFilterUDP%/$GAME_FILTER_OFF_PORTS}"
-        fi
-    else
-        content="${content//,%GameFilter%/}"
-        content="${content//%GameFilter%,/}"
-        #TCP and UDP
-        content="${content//,%GameFilterTCP%/}"
-        content="${content//%GameFilterTCP%,/}"
-        content="${content//,%GameFilterUDP%/}"
-        content="${content//%GameFilterUDP%,/}"
-    fi
-
-    # Ищем --wf-tcp и --wf-udp
-    local wf_tcp_count=$(echo "$content" | grep -oP -- '--wf-tcp=' | wc -l)
-    local wf_udp_count=$(echo "$content" | grep -oP -- '--wf-udp=' | wc -l)
-
-    # Проверяем количество вхождений
-    if [ "$wf_tcp_count" -eq 0 ] || [ "$wf_udp_count" -eq 0 ]; then
-        echo "ERROR: --wf-tcp or --wf-udp not found in $file"
-        exit 1
-    fi
-
-    if [ "$wf_tcp_count" -gt 1 ]; then
-        echo "ERROR: Multiple --wf-tcp entries found in $file (found: $wf_tcp_count)"
-        exit 1
-    fi
-
-    if [ "$wf_udp_count" -gt 1 ]; then
-        echo "ERROR: Multiple --wf-udp entries found in $file (found: $wf_udp_count)"
-        exit 1
-    fi
-
-    # Извлекаем порты
-    tcp_ports=$(echo "$content" | grep -oP -- '--wf-tcp=\K[0-9,-]+' | head -n1)
-    udp_ports=$(echo "$content" | grep -oP -- '--wf-udp=\K[0-9,-]+' | head -n1)
-
-    debug_log "TCP ports: $tcp_ports"
-    debug_log "UDP ports: $udp_ports"
-
-    # Собираем командную строку winws: склеиваем строки, продолженные через "^"
-    local cmd
-    cmd=$(printf '%s\n' "$content" \
-        | sed -e ':a' -e '/\^[[:space:]]*$/{N;s/\^[[:space:]]*\n/ /;ba}' \
-        | awk '
-            !on && /--wf-tcp=/ { on = 1; out = $0; next }
-            on && /^[[:space:]]*$/ { next }
-            on && /^[[:space:]]*--/ { out = out " " $0; next }
-            on { exit }
-            END { print out }')
-    # Отрезаем 'start "..." /min "bin/winws.exe"' и параметры WinDivert (--wf-*),
-    # их роль на Linux выполняют правила nftables/iptables
-    [[ "$cmd" == *winws.exe* ]] && cmd="${cmd#*winws.exe}"
-    cmd="${cmd#\"}"
-    cmd=$(printf '%s' "$cmd" | sed -E -e 's/--wf-(tcp|udp|l3)=[^[:space:]]*//g' -e 's/(^|[[:space:]])\^([[:space:]]|$)/ /g')
-
-    # Делим на профили по --new. Профиль может начинаться с любого фильтра
-    # (--filter-tcp/udp/l3/l7, --hostlist...), поэтому не привязываемся к --filter-tcp/udp
-    local sections=()
-    local section
-    while IFS= read -r section; do
-        section=$(printf '%s' "$section" | xargs)
-        [[ -z "$section" ]] && continue
-        # Профиль с незаменённой переменной (например выключенный %GameFilterTCP%) пропускаем
-        if [[ "$section" =~ %[A-Za-z_~0-9]+% ]]; then
-            debug_log "Skipping profile with unresolved variable: $section"
-            continue
-        fi
-        section="${section//=^!/=!}"
-        sections+=("$section")
-    done < <(printf '%s\n' "$cmd" | sed -E 's/(^|[[:space:]])--new([[:space:]]|$)/\n/g')
-
-    nfqws_params=()
-    local i last=$(( ${#sections[@]} - 1 ))
-    for i in "${!sections[@]}"; do
-        if (( i < last )); then
-            nfqws_params+=("${sections[$i]} --new")
-        else
-            nfqws_params+=("${sections[$i]}")
-        fi
-        debug_log "NFQWS parameters: ${nfqws_params[-1]}"
-    done
-
-    if [ ${#nfqws_params[@]} -eq 0 ]; then
-        echo "ERROR: no nfqws profiles found in $file"
-        exit 1
-    fi
-}
-
-# -----------------------------------------------------------------------------
-# Запуск nfqws
-# -----------------------------------------------------------------------------
-
-# Запуск процесса nfqws
-# Требует: NFQWS_PATH, REPO_DIR, NFT_MARK, NFT_QUEUE_NUM, nfqws_params[]
-start_nfqws() {
-    log "Запуск процесса nfqws..."
-    stop_nfqws
-    cd "$REPO_DIR" || handle_error "Не удалось перейти в директорию $REPO_DIR"
-
-    local full_params=(
-        "$NFQWS_PATH"
-        --daemon
-        --dpi-desync-fwmark="$NFT_MARK"
-        --qnum="$NFT_QUEUE_NUM"
-    )
-
-    for params in "${nfqws_params[@]}"; do
-        full_params+=($params)
-    done
-
-    debug_log "Запуск NFQWS с параметрами: ${full_params[@]}"
-    elevate "${full_params[@]}" ||
-        handle_error "Ошибка при запуске nfqws"
-}
+start_nfqws() (
+    cd "$REPO_DIR" || return 1
+    local binary
+    binary=$(strategy_binary)
+    log "Запуск $strategy_engine..."
+    elevate "$binary" --daemon "$(strategy_mark_option)" --qnum="$NFT_QUEUE_NUM" "${strategy_args[@]}"
+)
 
 # -----------------------------------------------------------------------------
 # Основная функция запуска zapret
@@ -486,55 +362,28 @@ start_nfqws() {
 # Использует глобальные переменные из conf.env: interface, gamefiltertcp, gamefilterudp, strategy
 # Требует: REPO_DIR, NFQWS_PATH, STOP_SCRIPT
 run_zapret() {
-    # Остановка предыдущего экземпляра
+    local strategy_path backend
+    strategy_path=$(get_strategy_path "$strategy")
+    [[ -n "$strategy_path" ]] || handle_error "Стратегия $strategy не найдена"
+
+    # Validate before replacing a running configuration.
+    check_strategy "$strategy_path" >/dev/null || handle_error "Ошибка проверки стратегии $strategy"
+    parse_bat_file "$strategy_path" || return 1
+    if [[ ! "$interface" =~ ^[[:alnum:]_.@:-]{1,15}$ ]]; then
+        handle_error "Некорректное имя сетевого интерфейса: $interface"
+    fi
+    backend=$(detect_firewall_backend) || return 1
+
     stop_nfqws
     firewall_clear
-    sleep 1
-
-    # Установка USE_GAME_FILTER
-    if [ "$gamefiltertcp" == "true" -a "$gamefilterudp" == "true" ]; then
-        USE_GAME_FILTER=true
-        USE_GAME_FILTER_TCP=true
-        USE_GAME_FILTER_UDP=true
-        log "GameFilterTCP и GameFilterUDP включен"
-
-    elif [ "$gamefiltertcp" == "true" ]; then
-        USE_GAME_FILTER=true
-        USE_GAME_FILTER_TCP=true
-        USE_GAME_FILTER_UDP=false
-        log "GameFilterTCP включен"
-
-    elif [ "$gamefilterudp" == "true" ]; then
-        USE_GAME_FILTER=true
-        USE_GAME_FILTER_TCP=false
-        USE_GAME_FILTER_UDP=true
-        log "GameFilterUDP включен"
-
-    else
-        USE_GAME_FILTER=false
-        USE_GAME_FILTER_TCP=false
-        USE_GAME_FILTER_UDP=false
-        log "GameFilter выключен"
-    fi
-
-    # Получаем путь к стратегии
-    local strategy_path
-    strategy_path=$(get_strategy_path "$strategy")
-    if [ -z "$strategy_path" ]; then
-        handle_error "Указанный .bat файл стратегии $strategy не найден"
-    fi
-
-    # Парсим стратегию
-    parse_bat_file "$strategy_path"
-
-    # Настройка файрвола
-    local backend
-    backend=$(detect_firewall_backend) || handle_error "Не удалось определить бэкенд файрвола"
     log "Настройка $backend..."
-    firewall_setup "$tcp_ports" "$udp_ports" "$interface" ||
+    if ! firewall_setup "$tcp_ports" "$udp_ports" "$interface"; then
+        firewall_clear
         handle_error "Ошибка при настройке $backend"
-
-    # Запуск nfqws
-    start_nfqws
+    fi
+    if ! start_nfqws; then
+        firewall_clear
+        handle_error "Ошибка при запуске $strategy_engine"
+    fi
     log "Настройка успешно завершена"
 }

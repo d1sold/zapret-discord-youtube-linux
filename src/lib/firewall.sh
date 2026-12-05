@@ -117,7 +117,7 @@ load_firewall_backend() {
 # -----------------------------------------------------------------------------
 firewall_setup() {
     [[ -z "$_LOADED_BACKEND" ]] && load_firewall_backend
-    backend_setup "$@" || handle_error "Ошибка при настройке $_LOADED_BACKEND"
+    backend_setup "$@" || return 1
     log "Настройка $_LOADED_BACKEND завершена (TCP: ${1:-—}, UDP: ${2:-—})"
 }
 

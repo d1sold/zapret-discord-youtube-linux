@@ -34,21 +34,9 @@ detect_platform_dir() {
                 mips64el) platform="linux-mips64el" ;;
                 mipsel) platform="linux-mipsel" ;;
                 mips) platform="linux-mips" ;;
+                riscv64) platform="linux-riscv64" ;;
                 ppc*) platform="linux-ppc" ;;
                 *) handle_error "Неподдерживаемая архитектура Linux: $arch" ;;
-            esac
-            ;;
-        Darwin)
-            platform="mac64"
-            ;;
-        FreeBSD)
-            platform="freebsd-x86_64"
-            ;;
-        MINGW*|MSYS*|CYGWIN*|Windows*)
-            case "$arch" in
-                x86_64) platform="windows-x86_64" ;;
-                i686|i386) platform="windows-x86" ;;
-                *) handle_error "Неподдерживаемая архитектура Windows: $arch" ;;
             esac
             ;;
         *)
@@ -76,72 +64,34 @@ resolve_zapret_version() {
     echo "$tag"
 }
 
-# Скачивание релиза zapret
-download_zapret_release() {
-    local tag="$1"
-    local archive="zapret-${tag}.tar.gz"
-    local url="https://github.com/${ZAPRET_REPO}/releases/download/${tag}/${archive}"
-    local tmp="/tmp/${archive}"
-    
-    elevate rm -rf "$tmp"
-
-    log "Скачивание zapret: $url" >&2
-    curl -fL "$url" -o "$tmp" || handle_error "Ошибка при скачивании zapret"
-    echo "$tmp"
-}
-
-# Извлечение бинарника nfqws из архива
-extract_nfqws_binary() {
-    local archive="$1"
-    local platform_dir="$2"
-    local out_dir="$3"
-    local binary_name="nfqws"
-    local tmpdir
-    tmpdir=$(mktemp -d)
-
-    log "Извлечение архива zapret..." >&2
-    tar -xzf "$archive" -C "$tmpdir" || handle_error "Ошибка при извлечении архива"
-
-    local bin_path
-    bin_path=$(find "$tmpdir" -type f -path "*binaries/${platform_dir}/${binary_name}" | head -n1 || true)
-
-    [[ -z "$bin_path" ]] && handle_error "Бинарник ${binary_name} не найден для платформы ${platform_dir}"
-
-    cp "$bin_path" "${out_dir}/${binary_name}"
-    chmod +x "${out_dir}/${binary_name}"
-
-    log "Бинарник сохранён: ${out_dir}/${binary_name}" >&2
-    rm -rf "$tmpdir" "$archive"
-}
-
-# Главная функция скачивания nfqws
-# Требует: BASE_DIR или NFQWS_PATH
-download_nfqws() {
+# v7x is the older zapret line. Its executable can coexist with nfqws2.
+download_nfqws() (
     local version="${1:-latest}"
-    local out_dir="${BASE_DIR:-$(dirname "$NFQWS_PATH")}"
-    
-
-    log "Скачивание nfqws (версия: $version)..." >&2
-
-    local platform tag archive
-
-    platform=$(detect_platform_dir)
-    log "Определена платформа: $platform" >&2
-
-    tag=$(resolve_zapret_version "$version")
-    log "Используется версия релиза: $tag" >&2
-
-    archive=$(download_zapret_release "$tag")
-    extract_nfqws_binary "$archive" "$platform" "$out_dir"
-
-    # Проверяем что файл создан
-    if [[ ! -f "$out_dir/nfqws" ]]; then
-        show_error "Бинарник nfqws не был создан"
-        return 0
+    local repository="$ZAPRET_REPO" name=zapret2 binary=nfqws2
+    if [[ "$version" =~ ^v[0-9]{2,}(\.[0-9]+)*$ ]]; then
+        repository="$ZAPRET_LEGACY_REPO"
+        name=zapret
+        binary=nfqws
     fi
 
-    log "Бинарник nfqws успешно загружен" >&2
-}
+    local platform tag tmp archive member
+    platform=$(detect_platform_dir) || return 1
+    tag=$(resolve_zapret_version "$version") || return 1
+    [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || handle_error "Некорректный тег zapret: $tag"
+    tmp=$(mktemp -d "$BASE_DIR/.zapret-download.XXXXXX") || return 1
+    trap 'rm -rf -- "$tmp"' EXIT
+    archive="$tmp/$name-$tag.tar.gz"
+
+    log "Скачивание $binary $tag для $platform..." >&2
+    curl -fsSL --retry 2 --max-time 120 \
+        "https://github.com/$repository/releases/download/$tag/$name-$tag.tar.gz" \
+        -o "$archive" || return 1
+    member=$(tar -tzf "$archive" | grep -E "(^|/)binaries/$platform/$binary$") || return 1
+    tar -xOzf "$archive" "$member" > "$tmp/$binary" || return 1
+    [[ -s "$tmp/$binary" ]] || return 1
+    chmod 755 "$tmp/$binary" || return 1
+    mv -fT -- "$tmp/$binary" "$BASE_DIR/$binary"
+)
 
 # -----------------------------------------------------------------------------
 # Получение списка версий из GitHub
@@ -166,7 +116,7 @@ get_git_tags() {
 # Записывает результат в переменную $selected_zapret_version
 select_zapret_version_interactive() {
     clear
-    echo "Выберите версию zapret (nfqws):"
+    echo "Выберите версию zapret2 (nfqws2):"
     echo ""
     echo "1) $ZAPRET_RECOMMENDED_VERSION (Рекомендованная, протестированная)"
     echo "2) latest (Последняя доступная версия)"
@@ -238,7 +188,7 @@ select_zapret_version_interactive() {
             done
             ;;
         5)
-            echo -e "Пропуск загрузки nfqws\n"
+            echo -e "Пропуск загрузки ядра\n"
             return 0
             ;;
         *)

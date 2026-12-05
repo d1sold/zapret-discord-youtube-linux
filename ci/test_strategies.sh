@@ -37,17 +37,17 @@ print_status() {
     esac
 }
 
-# Проверка что nfqws НЕ запущен
-check_nfqws_not_running() {
-    if pgrep -f "nfqws" >/dev/null 2>&1; then
+# Проверка что nfqws2 НЕ запущен
+check_nfqws2_not_running() {
+    if pgrep -x nfqws2 >/dev/null 2>&1; then
         return 1
     fi
     return 0
 }
 
-# Проверка что nfqws запущен
-check_nfqws_running() {
-    if pgrep -f "nfqws" >/dev/null 2>&1; then
+# Проверка что nfqws2 запущен
+check_nfqws2_running() {
+    if pgrep -x nfqws2 >/dev/null 2>&1; then
         return 0
     fi
     return 1
@@ -74,7 +74,7 @@ check_nft_rules_exist() {
 # Очистка после теста
 cleanup() {
     print_status info "Очистка..."
-    sudo pkill -f nfqws 2>/dev/null || true
+    sudo pkill -x nfqws2 2>/dev/null || true
     "$BASE_DIR/service.sh" kill >/dev/null 2>&1 || true
 }
 
@@ -99,8 +99,8 @@ test_strategy() {
     # 1. Проверка начального состояния
     print_status info "Проверка начального состояния..."
 
-    if ! check_nfqws_not_running; then
-        print_status fail "nfqws уже запущен перед тестом"
+    if ! check_nfqws2_not_running; then
+        print_status fail "nfqws2 уже запущен перед тестом"
         cleanup
     fi
 
@@ -131,11 +131,11 @@ EOF
     # Ждём сообщения "Настройка успешно завершена" с tail (без polling)
     timeout 5 tail -f "$log_file" 2>/dev/null | grep -q "Настройка успешно завершена" || true
 
-    # 4. Проверка что nfqws запустился
-    if check_nfqws_running; then
-        print_status ok "nfqws запущен"
+    # 4. Проверка что nfqws2 запустился
+    if check_nfqws2_running; then
+        print_status ok "nfqws2 запущен"
     else
-        print_status fail "nfqws НЕ запущен"
+        print_status fail "nfqws2 НЕ запущен"
         echo "--- Лог запуска ---"
         cat "$log_file"
         echo "-------------------"
@@ -161,12 +161,12 @@ EOF
     rm -f "$log_file"
 
     # 7. Проверка что всё остановлено
-    if check_nfqws_not_running; then
-        print_status ok "nfqws остановлен"
+    if check_nfqws2_not_running; then
+        print_status ok "nfqws2 остановлен"
     else
-        print_status fail "nfqws всё ещё запущен после остановки"
+        print_status fail "nfqws2 всё ещё запущен после остановки"
         test_passed=false
-        sudo pkill -9 -f nfqws 2>/dev/null || true
+        sudo pkill -9 -x nfqws2 2>/dev/null || true
     fi
 
     if check_nft_rules_not_exist; then
@@ -174,7 +174,7 @@ EOF
     else
         print_status fail "nftables правила всё ещё существуют"
         test_passed=false
-        "$BASE_DIR/stop_and_clean_nft.sh" >/dev/null 2>&1 || true
+        "$BASE_DIR/service.sh" kill >/dev/null 2>&1 || true
     fi
 
     # Удаляем временный конфиг
@@ -208,9 +208,9 @@ main() {
     fi
 
     # Проверяем, загружены ли уже зависимости
-    if [[ ! -d "$BASE_DIR/zapret-latest" ]] || [[ ! -f "$BASE_DIR/nfqws" ]]; then
+    if [[ ! -d "$BASE_DIR/zapret-latest" ]] || [[ ! -f "$BASE_DIR/nfqws2" ]]; then
         # Скачиваем зависимости через CLI
-        print_status info "Загрузка зависимостей (nfqws + стратегии)..."
+        print_status info "Загрузка зависимостей (nfqws2 + стратегии)..."
         "$BASE_DIR/service.sh" download-deps --default
     else
         print_status info "Зависимости уже загружены, пропускаем загрузку..."

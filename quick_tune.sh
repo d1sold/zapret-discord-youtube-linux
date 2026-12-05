@@ -11,6 +11,10 @@ RESULTS="$DIR/quick_tune_results.txt"
 # Интерфейс берём из conf.env (с TUN-VPN вроде Throne нужен физический, а не any)
 IFACE=$(grep -oP "^interface=\K.*" "$DIR/conf.env" 2>/dev/null); IFACE=${IFACE:-any}
 
+CONF_FILE="$DIR/conf.env"
+source "$DIR/src/lib/strategy.sh"
+YOUTUBE_WS=$(configured_value youtube_ws ws-disorder)
+
 [[ $EUID -eq 0 ]] || { echo "Запусти через sudo: sudo $0 $*"; exit 1; }
 
 # name|url — пустой ответ/таймаут = блок
@@ -26,18 +30,14 @@ TARGETS=(
 check() {
     # успех = получен HTTP-ответ и тело скачано целиком за 8 с
     local out code size
-    out=$(curl -s -o /dev/null -L --connect-timeout 4 --max-time 8 \
+    out=$(curl --noproxy '*' -s -o /dev/null -L --connect-timeout 4 --max-time 8 \
         -w '%{http_code} %{size_download}' "$1" 2>/dev/null) || return 1
     read -r code size <<<"$out"
     [[ "$code" != "000" ]]
 }
 
 if [[ $# -gt 0 ]]; then
-    STRATS=()
-    for s in "$@"; do
-        s="${s%.bat}"; s="${s#general_}"
-        STRATS+=("general_${s}.bat")
-    done
+    STRATS=("$@")
 else
     mapfile -t STRATS < <("$DIR/service.sh" strategy list 2>/dev/null | grep '\.bat$')
 fi
@@ -59,11 +59,11 @@ header=$(printf '%-32s' "стратегия"; for t in "${TARGETS[@]}"; do print
 echo; echo "$header"; : > "$RESULTS"; echo "$header" >> "$RESULTS"
 
 for s in "${STRATS[@]}"; do
-    "$DIR/service.sh" run -s "$s" -i "$IFACE" >/dev/null 2>&1 &
+    "$DIR/service.sh" run -s "$s" -i "$IFACE" --youtube-ws "$YOUTUBE_WS" >/dev/null 2>&1 &
     RUN_PID=$!
     sleep 3
-    if ! pgrep -x nfqws >/dev/null; then
-        line=$(printf '%-32s%s' "$s" "nfqws не запустился")
+    if ! pgrep -x 'nfqws2?' >/dev/null; then
+        line=$(printf '%-32s%s' "$s" "ядро не запустилось")
     else
         ok=0
         line=$(printf '%-32s' "$s")

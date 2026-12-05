@@ -4,26 +4,27 @@
 
 ### Обход блокировок Discord и YouTube на Linux
 
-Стратегии [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) **1.10.4** · [nfqws](https://github.com/bol-van/zapret) **v72.13** от bol-van
+Стратегии [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) **2.0.0** · [nfqws2](https://github.com/bol-van/zapret2) **v1.0.8** от bol-van
 
 Форк [Sergeydigl3/zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux) с обновлёнными стратегиями и исправлениями
 
 [![Release](https://img.shields.io/github/v/release/d1sold/zapret-discord-youtube-linux?style=for-the-badge)](https://github.com/d1sold/zapret-discord-youtube-linux/releases/latest)
-[![Flowseal](https://img.shields.io/badge/Flowseal-1.10.4-blue?style=for-the-badge)](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.4)
-[![nfqws](https://img.shields.io/badge/nfqws-v72.13-blue?style=for-the-badge)](https://github.com/bol-van/zapret/releases/tag/v72.13)
+[![Flowseal](https://img.shields.io/badge/Flowseal-2.0.0-blue?style=for-the-badge)](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/2.0.0)
+[![nfqws2](https://img.shields.io/badge/nfqws2-v1.0.8-blue?style=for-the-badge)](https://github.com/bol-van/zapret2/releases/tag/v1.0.8)
 
 </div>
 
 ## Что изменено относительно оригинала
 
-- стратегии Flowseal **1.10.4** и nfqws **v72.13** по умолчанию (в оригинале 1.9.9a и v72.9);
-- исправлен парсер `.bat`: больше не теряются профили, начинающиеся с `--filter-l7`/`--filter-l3` (EXP, ALT5), поддержаны `--wf-*` на отдельных строках;
+- Linux-ядро **nfqws2 v1.0.8** и все **24 стратегии Flowseal 2.0.0**, включая Lua, шаблоны, списки доменов и IP;
+- четыре режима YouTube WS и отдельные диапазоны GameFilter для TCP и UDP;
+- три встроенные пользовательские стратегии перенесены на Lua с прежними именами;
 - при обновлении стратегий сохраняются только пользовательские `*-user.txt`: свежие списки из релиза больше не затираются старыми, режим ipset сохраняется;
 - `quick_tune.sh` — быстрый перебор стратегий с проверкой Discord и YouTube (`sudo ./quick_tune.sh` или `sudo ./quick_tune.sh alt11 exp`);
-- `diag.sh` — проверка, что правила nftables на месте и пакеты доходят до nfqws.
+- `diag.sh` — проверка, что правила nftables на месте и пакеты доходят до nfqws2.
 
 > [!WARNING]
-> **VPN в режиме TUN** (Throne, sing-box, Hiddify и т.п.): укажите в `conf.env` физический интерфейс (`interface=enp4s0`, `wlan0` и т.п.) вместо `any`. Иначе nfqws обрабатывает ещё и трафик TUN, очередь забивается, и обход отваливается через несколько секунд после запуска.
+> **VPN в режиме TUN** (Throne, sing-box, Hiddify и т.п.): укажите в `conf.env` физический интерфейс (`interface=enp4s0`, `wlan0` и т.п.) вместо `any`. Иначе nfqws2 обрабатывает ещё и трафик TUN, очередь забивается, и обход отваливается через несколько секунд после запуска.
 
 ---
 
@@ -46,7 +47,7 @@ cd zapret-discord-youtube-linux
 ./service.sh
 ```
 
-**Или готовый архив** из [релизов](https://github.com/d1sold/zapret-discord-youtube-linux/releases/latest) (x86_64): стратегии и nfqws уже внутри, `download-deps` не нужен.
+**Или готовый архив** из [релизов](https://github.com/d1sold/zapret-discord-youtube-linux/releases/latest) (x86_64): стратегии и nfqws2 уже внутри, `download-deps` не нужен.
 
 ```bash
 tar xzf zapret-discord-youtube-linux-*-x86_64.tar.gz
@@ -58,7 +59,7 @@ cd zapret-discord-youtube-linux
 
 Подобрать рабочую стратегию: `sudo ./quick_tune.sh` (см. [подбор стратегий](#автоматический-подбор-стратегий)).
 
-> 💡 **Работа без пароля:** `./service.sh setup-permissions` — настроит NOPASSWD для nft/iptables/nfqws
+> `./service.sh setup-permissions` настраивает NOPASSWD для файрвола. Для ручного запуска nfqws2 используются sudo или doas.
 
 > 💡 Что-то не работает? Сначала прочитайте раздел [Поддержка и помощь](#поддержка-и-помощь)
 
@@ -74,12 +75,12 @@ cd zapret-discord-youtube-linux
 ## О версиях
 
 Адаптер по умолчанию использует:
-- **nfqws**: v72.13 (рекомендованная версия, прописана в `src/lib/constants.sh` как `ZAPRET_RECOMMENDED_VERSION`)
-- **Стратегии**: Flowseal [1.10.4](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/1.10.4) (прописан в `src/lib/constants.sh` как `MAIN_REPO_REV`)
+- **nfqws2**: v1.0.8 (рекомендованная версия, прописана в `src/lib/constants.sh` как `ZAPRET_RECOMMENDED_VERSION`)
+- **Стратегии**: Flowseal [2.0.0](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/2.0.0) (прописан в `src/lib/constants.sh` как `MAIN_REPO_REV`)
 
 Вы можете изменить версии:
 - Интерактивно: `./service.sh download-deps` (выбор из доступных версий)
-- Напрямую: `./service.sh download-deps -z v72.13 -s 1.10.4`
+- Напрямую: `./service.sh download-deps -z v1.0.8 -s 2.0.0`
 - В коде: отредактируйте константы в `src/lib/constants.sh`
 
 Если текущая версия не работает, попробуйте [релизы](https://github.com/d1sold/zapret-discord-youtube-linux/releases).
@@ -93,16 +94,18 @@ sudo ./service.sh update        # обновить сейчас
 ./service.sh update --status    # статус таймера и последние записи лога
 ```
 
-`update` обновляет сам адаптер (`git pull`), стратегии Flowseal и nfqws до последних версий и проверяет результат:
+`update` обновляет сам адаптер (`git pull`), стратегии Flowseal и nfqws2 до последних версий и проверяет результат:
 
-1. все стратегии прогоняются через `nfqws --dry-run`;
+1. все стратегии прогоняются через `nfqws2 --dry-run`;
 2. после перезапуска сервиса проверяется, что открывается всё, что открывалось до обновления (Discord, его CDN, YouTube): сразу и повторно через 30 секунд;
 3. если текущая стратегия перестала работать, автоматически подбирается другая;
 4. если не работает ни одна, всё откатывается к предыдущей версии.
 
-Лог пишется в `update.log`. Локальные правки кода адаптера не затираются: при них `git pull` пропускается.
+При переходе с 1.10.4 сохраняются `conf.env`, пользовательские списки и старый бинарник `nfqws`. Обновление сначала загружает `nfqws2` рядом со старым бинарником. При откате адаптер использует ядро, соответствующее восстановленной стратегии. Собственные стратегии с `--dpi-desync` нужно перенести на Lua для работы со списками Flowseal 2.
 
-Новые версии Flowseal и nfqws также раз в сутки проверяет GitHub Actions: при выходе новой версии автоматически публикуется [релиз](https://github.com/d1sold/zapret-discord-youtube-linux/releases) с готовым архивом.
+Лог пишется в `update.log`. Локальные правки кода адаптера не затираются. При них `git pull` пропускается.
+
+Новые версии Flowseal и nfqws2 также раз в сутки проверяет GitHub Actions: при выходе новой версии автоматически публикуется [релиз](https://github.com/d1sold/zapret-discord-youtube-linux/releases) с готовым архивом.
 
 **Сторонние проекты:**
 - [Версия от Snowy-Fluffy](https://github.com/Snowy-Fluffy/zapret.installer)
@@ -121,9 +124,9 @@ sudo ./service.sh update        # обновить сейчас
 1. **Запустить** — интерактивный выбор интерфейса, gamefilter и стратегии, запуск в текущем терминале
 2. **Управление сервисом** — установка/удаление/перезапуск системного сервиса
 3. **Изменить конфигурацию** — редактирование `conf.env`
-4. **Управление зависимостями** — загрузка nfqws и стратегий
+4. **Управление зависимостями** — загрузка nfqws2 и стратегий
 5. **Ярлык в меню приложений**
-6. **Работа без пароля** — NOPASSWD для nft/iptables/nfqws
+6. **Права доступа** — NOPASSWD для файрвола
 7. **Режим ipset** — переключение `Loaded` (список IP из `ipset-all.txt`) → `Any` (весь трафик на портах стратегии) → `None` (только списки доменов)
 
 ## Конфигурация (conf.env)
@@ -136,13 +139,16 @@ interface=any
 gamefiltertcp=false
 gamefilterudp=false
 firewall_backend=auto
+youtube_ws=ws-disorder
 ```
 
 | Параметр | Значение |
 |---|---|
 | `strategy` | имя файла стратегии (`./service.sh strategy list`) |
 | `interface` | сетевой интерфейс или `any`. При VPN в режиме TUN — только физический (`enp4s0`, `wlan0`) |
-| `gamefiltertcp` / `gamefilterudp` | обход для игр на портах 1024–65535 (`true`/`false`) |
+| `gamefiltertcp` / `gamefilterudp` | включают GameFilter отдельно для TCP и UDP (`true`/`false`) |
+| `gamefiltertcp_ports` / `gamefilterudp_ports` | порты и диапазоны через запятую, например `3074,27015-27030`. По умолчанию `1024-65535` |
+| `youtube_ws` | `ws-disorder` (по умолчанию), `ws-disorder2`, `ws-fake` или `disabled`. Режим применяется к `googlevideo.com` |
 | `firewall_backend` | `auto`, `nftables` или `iptables` (необязательно, по умолчанию `auto`) |
 
 ## Управление через CLI
@@ -156,17 +162,20 @@ firewall_backend=auto
 ### Управление зависимостями
 
 ```bash
-# Скачать nfqws и стратегии (интерактивный выбор версий)
+# Скачать nfqws2 и стратегии (интерактивный выбор версий)
 ./service.sh download-deps
 
 # Скачать рекомендованные версии (неинтерактивно)
 ./service.sh download-deps --default
 
-# Скачать конкретные версии (тег nfqws и тег/коммит стратегий Flowseal)
-./service.sh download-deps -z v72.13 -s 1.10.4
+# Скачать конкретные версии (тег nfqws2 и тег/коммит стратегий Flowseal)
+./service.sh download-deps -z v1.0.8 -s 2.0.0
 
 # Показать доступные стратегии
 ./service.sh strategy list
+
+# Проверить параметры и файлы стратегии без запуска сервиса
+./service.sh strategy check general_alt14.bat
 ```
 
 ### Запуск zapret
@@ -236,10 +245,10 @@ firewall_backend=auto
 ### Утилиты
 
 ```bash
-# Остановить nfqws и очистить правила файрвола
+# Остановить nfqws2 и очистить правила файрвола
 ./service.sh kill
 
-# Диагностика: правила на месте? доходят ли пакеты до nfqws? (результат в diag_result.txt)
+# Диагностика: правила на месте? доходят ли пакеты до nfqws2? (результат в diag_result.txt)
 sudo ./diag.sh
 ```
 
@@ -252,7 +261,7 @@ sudo ./quick_tune.sh               # все стратегии
 sudo ./quick_tune.sh alt11 exp     # только указанные
 ```
 
-Быстрый неинтерактивный перебор: каждая стратегия запускается на несколько секунд, проверяются discord.com, gateway, CDN и media Discord, youtube.com и ytimg. Результат — таблица в терминале и в `quick_tune_results.txt`. Сервис на время проверки останавливается и потом запускается снова. Интерфейс берётся из `conf.env`.
+Быстрый неинтерактивный перебор: каждая стратегия запускается на несколько секунд, проверяются discord.com, gateway, CDN и media Discord, youtube.com и ytimg. Результат — таблица в терминале и в `quick_tune_results.txt`. Сервис на время проверки останавливается и потом запускается снова. Интерфейс и режим YouTube WS берутся из `conf.env`. Сетевые пробы идут напрямую, игнорируя прокси из переменных окружения.
 
 -----
 ```bash
@@ -424,4 +433,4 @@ dinitctl log zapret_discord_youtube
   <a href="https://github.com/Sergeydigl3/zapret-discord-youtube-linux/graphs/contributors"><img src="https://contrib.rocks/image?repo=Sergeydigl3/zapret-discord-youtube-linux" alt="Contributors" /></a>
 
 - **[Flowseal](https://github.com/Flowseal/zapret-discord-youtube)** — стратегии обхода.
-- **[bol-van](https://github.com/bol-van/zapret)** — zapret / nfqws (MIT).
+- **[bol-van](https://github.com/bol-van/zapret2)** — zapret / nfqws2 (MIT).

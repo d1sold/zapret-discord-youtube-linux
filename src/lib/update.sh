@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 # =============================================================================
-# Автообновление: адаптер (git pull), стратегии Flowseal и nfqws.
-# Порядок: бэкап -> загрузка -> проверка nfqws --dry-run -> перезапуск сервиса ->
+# Автообновление: адаптер (git pull), стратегии Flowseal и nfqws2.
+# Порядок: бэкап -> загрузка -> проверка nfqws2 --dry-run -> перезапуск сервиса ->
 # проверка Discord/YouTube -> при поломке перебор стратегий -> иначе откат.
 # =============================================================================
 
@@ -41,7 +41,7 @@ fix_ownership() {
     local owner group
     owner=$(stat -c '%u' "$BASE_DIR"); group=$(stat -c '%g' "$BASE_DIR")
     [[ $EUID -eq 0 && "$owner" != 0 ]] || return 0
-    chown -R "$owner:$group" "$REPO_DIR" "$BASE_DIR/user-lists" "$NFQWS_PATH" \
+    chown -R "$owner:$group" "$REPO_DIR" "$BASE_DIR/user-lists" "$NFQWS2_PATH" \
         "$CONF_FILE" "$UPDATE_LOG" "$UPDATE_BACKUP_DIR" 2>/dev/null || true
 }
 
@@ -62,8 +62,8 @@ installed_strategies_version() {
     grep -oP 'LOCAL_VERSION=\K[^"]+' "$REPO_DIR/service.bat" 2>/dev/null | head -1
 }
 
-installed_nfqws_version() {
-    "$NFQWS_PATH" --version 2>/dev/null | grep -oP 'version \K\S+' | head -1
+installed_nfqws2_version() {
+    "$NFQWS2_PATH" --version 2>/dev/null | grep -oP 'version \Kv[0-9]+(?:\.[0-9]+)+' | head -1
 }
 
 latest_release_tag() {
@@ -86,26 +86,17 @@ version_newer() {
 }
 
 # -----------------------------------------------------------------------------
-# Проверка стратегий через nfqws --dry-run
+# Проверка стратегий через nfqws2 --dry-run
 # -----------------------------------------------------------------------------
 
-# Выводит список стратегий, которые принимает nfqws
+# Выводит список стратегий, которые принимает nfqws2
 validate_strategies() {
     local s path
     while IFS= read -r s; do
         path=$(get_strategy_path "$s")
         [[ -n "$path" ]] || continue
-        if (
-            USE_GAME_FILTER=false; USE_GAME_FILTER_TCP=false; USE_GAME_FILTER_UDP=false
-            DEBUG=false
-            parse_bat_file "$path" >/dev/null 2>&1 || exit 1
-            cd "$REPO_DIR" || exit 1
-            local args=() p
-            for p in "${nfqws_params[@]}"; do args+=($p); done
-            "$NFQWS_PATH" --dry-run --qnum="$NFT_QUEUE_NUM" --dpi-desync-fwmark="$NFT_MARK" \
-                "${args[@]}" >/dev/null 2>&1
-        ); then
-            echo "$s"
+        if check_strategy "$path" >/dev/null 2>&1; then
+            printf '%s\n' "$s"
         fi
     done < <(get_strategies)
 }
@@ -118,7 +109,7 @@ validate_strategies() {
 working_targets() {
     local t code
     for t in "${HEALTH_TARGETS[@]}"; do
-        code=$(curl -s -o /dev/null -L --connect-timeout 4 --max-time 8 \
+        code=$(curl --noproxy '*' -s -o /dev/null -L --connect-timeout 4 --max-time 8 \
             -w '%{http_code}' "${t#*|}" 2>/dev/null)
         [[ -n "$code" && "$code" != "000" ]] && echo "${t%%|*}"
     done
@@ -163,7 +154,14 @@ service_active() {
 
 service_restart() {
     _update_load_init
-    restart_service >/dev/null 2>&1
+    restart_service >/dev/null 2>&1 && service_active &&
+        pgrep -x "${1:-nfqws2}" >/dev/null
+}
+
+restart_previous_service() {
+    local engine=nfqws
+    [[ -f "$REPO_DIR/lua/blobs.lua" ]] && engine=nfqws2
+    service_restart "$engine" || ulog "Резервная копия восстановлена, но сервис не запустился"
 }
 
 require_root() {
@@ -181,24 +179,46 @@ set_conf_strategy() {
 # -----------------------------------------------------------------------------
 
 backup_install() {
-    rm -rf "$UPDATE_BACKUP_DIR"
-    mkdir -p "$UPDATE_BACKUP_DIR"
-    cp -a "$REPO_DIR" "$UPDATE_BACKUP_DIR/zapret-latest"
-    cp -a "$NFQWS_PATH" "$UPDATE_BACKUP_DIR/nfqws"
-    cp -a "$CONF_FILE" "$UPDATE_BACKUP_DIR/conf.env" 2>/dev/null || true
+    local staging
+    staging=$(mktemp -d "$BASE_DIR/.update-backup.XXXXXX") || return 1
+    if (
+        if [[ -d "$REPO_DIR" ]]; then
+            cp -a "$REPO_DIR" "$staging/zapret-latest" || exit 1
+        fi
+        if [[ -x "$NFQWS2_PATH" ]]; then
+            cp -a "$NFQWS2_PATH" "$staging/nfqws2" || exit 1
+        fi
+        if [[ -f "$CONF_FILE" ]]; then
+            cp -a "$CONF_FILE" "$staging/conf.env" || exit 1
+        fi
+        touch "$staging/complete"
+    ); then
+        rm -rf -- "$UPDATE_BACKUP_DIR"
+        mv -T -- "$staging" "$UPDATE_BACKUP_DIR" && return 0
+    fi
+    rm -rf -- "$staging"
+    return 1
 }
 
 restore_install() {
-    [[ -d "$UPDATE_BACKUP_DIR/zapret-latest" ]] || return 1
-    rm -rf "$REPO_DIR"
-    cp -a "$UPDATE_BACKUP_DIR/zapret-latest" "$REPO_DIR"
-    # Пользовательские списки снова делаем хардлинками на user-lists
-    local f
-    for f in "$BASE_DIR/user-lists"/*; do
-        [[ -f "$f" ]] && ln -f "$f" "$REPO_DIR/lists/" 2>/dev/null
-    done
-    cp -a "$UPDATE_BACKUP_DIR/nfqws" "$NFQWS_PATH.tmp" && mv -f "$NFQWS_PATH.tmp" "$NFQWS_PATH"
-    [[ -f "$UPDATE_BACKUP_DIR/conf.env" ]] && cp -a "$UPDATE_BACKUP_DIR/conf.env" "$CONF_FILE"
+    [[ -f "$UPDATE_BACKUP_DIR/complete" ]] || return 1
+    rm -rf -- "$REPO_DIR"
+    if [[ -d "$UPDATE_BACKUP_DIR/zapret-latest" ]]; then
+        cp -a "$UPDATE_BACKUP_DIR/zapret-latest" "$REPO_DIR" || return 1
+        local f
+        for f in "$BASE_DIR/user-lists/"*; do
+            [[ -f "$f" ]] && ln -f "$f" "$REPO_DIR/lists/" 2>/dev/null
+        done
+    fi
+    if [[ -x "$UPDATE_BACKUP_DIR/nfqws2" ]]; then
+        cp -a "$UPDATE_BACKUP_DIR/nfqws2" "$NFQWS2_PATH.tmp" &&
+            mv -fT "$NFQWS2_PATH.tmp" "$NFQWS2_PATH" || return 1
+    else
+        rm -f -- "$NFQWS2_PATH" || return 1
+    fi
+    if [[ -f "$UPDATE_BACKUP_DIR/conf.env" ]]; then
+        cp -a "$UPDATE_BACKUP_DIR/conf.env" "$CONF_FILE" || return 1
+    fi
 }
 
 # -----------------------------------------------------------------------------
@@ -207,37 +227,22 @@ restore_install() {
 
 # 0 = код адаптера обновился (нужен перезапуск обновлятора), 1 = нет
 self_update() {
-    git -C "$BASE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
-    git -C "$BASE_DIR" remote get-url origin >/dev/null 2>&1 || return 1
+    as_owner git -C "$BASE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1
+    as_owner git -C "$BASE_DIR" remote get-url origin >/dev/null 2>&1 || return 1
     if ! as_owner git -C "$BASE_DIR" diff --quiet HEAD 2>/dev/null; then
         ulog "Адаптер: есть локальные изменения в коде, git pull пропущен"
         return 1
     fi
     local before after
-    before=$(git -C "$BASE_DIR" rev-parse HEAD)
+    before=$(as_owner git -C "$BASE_DIR" rev-parse HEAD)
     if ! as_owner git -C "$BASE_DIR" pull -q --ff-only 2>>"$UPDATE_LOG"; then
         ulog "Адаптер: git pull не удался (см. $UPDATE_LOG), продолжаю на текущей версии"
         return 1
     fi
-    after=$(git -C "$BASE_DIR" rev-parse HEAD)
+    after=$(as_owner git -C "$BASE_DIR" rev-parse HEAD)
     [[ "$before" == "$after" ]] && return 1
     ulog "Адаптер обновлён: ${before:0:7} -> ${after:0:7}"
     return 0
-}
-
-install_nfqws() {
-    local tag="$1" tmp
-    tmp=$(mktemp -d)
-    # download_nfqws кладёт бинарник в BASE_DIR; запущенный nfqws нельзя
-    # перезаписать (ETXTBSY), поэтому качаем во временную папку и делаем mv
-    if ( BASE_DIR="$tmp"; elevate() { "$@"; }; download_nfqws "$tag" ) >/dev/null 2>&1 \
-        && [[ -x "$tmp/nfqws" ]]; then
-        mv -f "$tmp/nfqws" "$NFQWS_PATH"
-        rm -rf "$tmp"
-        return 0
-    fi
-    rm -rf "$tmp"
-    return 1
 }
 
 install_strategies() {
@@ -252,8 +257,7 @@ search_strategy() {
     local s
     for s in "$@"; do
         set_conf_strategy "$s"
-        service_restart
-        if health_ok "$need"; then
+        if service_restart && health_ok "$need"; then
             echo "$s"
             return 0
         fi
@@ -289,18 +293,21 @@ run_update() {
     # 2. Версии
     local cur_s cur_n new_s new_n need_s=false need_n=false
     cur_s=$(installed_strategies_version)
-    cur_n=$(installed_nfqws_version)
+    cur_n=$(installed_nfqws2_version)
     new_s=$(latest_release_tag "$FLOWSEAL_REPO")
     new_n=$(latest_release_tag "$ZAPRET_REPO")
+    [[ -n "$new_s" ]] || new_s="$MAIN_REPO_REV"
+    [[ -n "$new_n" ]] || new_n="$ZAPRET_RECOMMENDED_VERSION"
     version_newer "$cur_s" "$new_s" && need_s=true
     version_newer "$cur_n" "$new_n" && need_n=true
+    [[ -f "$REPO_DIR/lua/blobs.lua" ]] || need_s=true
     [[ "$force" == true && -n "$new_s" ]] && need_s=true
 
     echo "Стратегии Flowseal: установлено ${cur_s:-нет}, последняя ${new_s:-?}"
-    echo "nfqws:              установлено ${cur_n:-нет}, последняя ${new_n:-?}"
+    echo "nfqws2:              установлено ${cur_n:-нет}, последняя ${new_n:-?}"
 
     if [[ "$need_s" != true && "$need_n" != true ]]; then
-        ulog "Обновлений нет (Flowseal ${cur_s:-?}, nfqws ${cur_n:-?})"
+        ulog "Обновлений нет (Flowseal ${cur_s:-?}, nfqws2 ${cur_n:-?})"
         return 0
     fi
     [[ "$check_only" == true ]] && { echo "Доступно обновление. Установить: sudo $0 update"; return 0; }
@@ -309,7 +316,11 @@ run_update() {
 
     # 3. Что работало до обновления: после обновления должно работать не хуже
     local was_active=false baseline="" old_strategy
+    local gamefiltertcp=false gamefilterudp=false youtube_ws=ws-disorder
     old_strategy=$(conf_strategy)
+    if [[ -f "$CONF_FILE" ]]; then
+        load_config "$CONF_FILE"
+    fi
     if service_active; then
         was_active=true
         baseline=$(working_targets | tr '\n' ' ')
@@ -317,29 +328,38 @@ run_update() {
     fi
 
     # 4. Бэкап и установка
-    backup_install
+    backup_install || { ulog "Не удалось создать резервную копию"; return 1; }
     local ok=true
     if [[ "$need_n" == true ]]; then
-        ulog "Загрузка nfqws $new_n..."
-        install_nfqws "$new_n" || { ulog "Ошибка загрузки nfqws"; ok=false; }
+        ulog "Загрузка nfqws2 $new_n..."
+        download_nfqws "$new_n" || { ulog "Ошибка загрузки nfqws2"; ok=false; }
     fi
     if [[ "$ok" == true && "$need_s" == true ]]; then
         ulog "Загрузка стратегий Flowseal $new_s..."
         install_strategies "$new_s" || { ulog "Ошибка загрузки стратегий"; ok=false; }
     fi
 
-    # 5. Проверка всех стратегий новым nfqws
+    # 5. Проверка всех стратегий новым nfqws2
     local valid=()
     if [[ "$ok" == true ]]; then
         mapfile -t valid < <(validate_strategies)
-        ulog "nfqws --dry-run: принято стратегий ${#valid[@]} из $(get_strategies | wc -l)"
+        ulog "nfqws2 --dry-run: принято стратегий ${#valid[@]} из $(get_strategies | wc -l)"
+        local candidate diagnostics
+        for candidate in "$REPO_DIR"/general*.bat; do
+            if ! diagnostics=$(check_strategy "$candidate" 2>&1); then
+                ulog "Проверка Flowseal не пройдена: ${candidate##*/}"
+                printf '%s\n' "$diagnostics" >> "$UPDATE_LOG"
+                ok=false
+            fi
+        done
         [[ ${#valid[@]} -gt 0 ]] || ok=false
     fi
 
     if [[ "$ok" != true ]]; then
         ulog "Обновление не удалось, откат"
-        restore_install; fix_ownership
-        [[ "$was_active" == true ]] && service_restart
+        restore_install || { ulog "Не удалось восстановить резервную копию"; return 1; }
+        fix_ownership
+        [[ "$was_active" == true ]] && restart_previous_service
         return 1
     fi
 
@@ -349,18 +369,20 @@ run_update() {
 
     # 6. Сервис не запущен: проверять доступность нечем, просто оставляем обновление
     if [[ "$was_active" != true ]]; then
-        [[ "$strategy_valid" == true ]] || ulog "Внимание: стратегия $old_strategy отсутствует в новой версии, выберите другую"
+        if [[ -n "$old_strategy" && "$strategy_valid" != true ]]; then
+            set_conf_strategy general.bat
+            ulog "Стратегия $old_strategy заменена на general.bat"
+        fi
         fix_ownership
-        ulog "Обновлено: Flowseal ${cur_s:-?} -> $(installed_strategies_version), nfqws ${cur_n:-?} -> $(installed_nfqws_version). Сервис не запущен, проверка доступности пропущена"
+        ulog "Обновлено: Flowseal ${cur_s:-?} -> $(installed_strategies_version), nfqws2 ${cur_n:-?} -> $(installed_nfqws2_version). Сервис не запущен, проверка доступности пропущена"
         return 0
     fi
 
     # 7. Перезапуск и проверка
     if [[ "$strategy_valid" == true ]]; then
-        service_restart
-        if health_ok "$baseline"; then
+        if service_restart && health_ok "$baseline"; then
             fix_ownership
-            ulog "Обновлено: Flowseal ${cur_s:-?} -> $(installed_strategies_version), nfqws ${cur_n:-?} -> $(installed_nfqws_version). Стратегия $old_strategy работает"
+            ulog "Обновлено: Flowseal ${cur_s:-?} -> $(installed_strategies_version), nfqws2 ${cur_n:-?} -> $(installed_nfqws2_version). Стратегия $old_strategy работает"
             return 0
         fi
         ulog "После обновления стратегия $old_strategy не работает"
@@ -379,23 +401,15 @@ run_update() {
         ulog "Подбор стратегии среди ${#candidates[@]} вариантов..."
         if found=$(search_strategy "$baseline" "${candidates[@]}"); then
             fix_ownership
-            ulog "Обновлено: Flowseal ${cur_s:-?} -> $(installed_strategies_version), nfqws ${cur_n:-?} -> $(installed_nfqws_version). Стратегия сменена: $old_strategy -> $found"
+            ulog "Обновлено: Flowseal ${cur_s:-?} -> $(installed_strategies_version), nfqws2 ${cur_n:-?} -> $(installed_nfqws2_version). Стратегия сменена: $old_strategy -> $found"
             return 0
         fi
     fi
 
-    # 9. До обновления тоже ничего не работало: откатываться не к чему
-    if [[ -z "$baseline" ]]; then
-        set_conf_strategy "${old_strategy}"
-        [[ "$strategy_valid" == true ]] || set_conf_strategy "${valid[0]}"
-        service_restart; fix_ownership
-        ulog "Обновление оставлено: до него обход тоже не работал. Подберите стратегию: sudo ./quick_tune.sh"
-        return 0
-    fi
-
-    ulog "Ни одна стратегия новой версии не работает, откат к Flowseal ${cur_s:-?} / nfqws ${cur_n:-?}"
-    restore_install; fix_ownership
-    service_restart
+    ulog "Ни одна стратегия новой версии не работает, откат к Flowseal ${cur_s:-?} / nfqws2 ${cur_n:-?}"
+    restore_install || { ulog "Не удалось восстановить резервную копию"; return 1; }
+    fix_ownership
+    restart_previous_service
     return 1
 }
 
