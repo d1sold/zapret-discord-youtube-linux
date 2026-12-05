@@ -348,10 +348,11 @@ get_strategy_path() {
 
 start_nfqws() (
     cd "$REPO_DIR" || return 1
-    local binary
+    local binary runtime_args=()
     binary=$(strategy_binary)
+    strategy_runtime_args true || return 1
     log "Запуск $strategy_engine..."
-    elevate "$binary" --daemon "$(strategy_mark_option)" --qnum="$NFT_QUEUE_NUM" "${strategy_args[@]}"
+    elevate "$binary" --daemon "${runtime_args[@]}" "${strategy_args[@]}"
 )
 
 # -----------------------------------------------------------------------------

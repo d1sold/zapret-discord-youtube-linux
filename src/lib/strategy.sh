@@ -133,11 +133,22 @@ strategy_binary() {
     esac
 }
 
-strategy_mark_option() {
-    case "$strategy_engine" in
-        nfqws2) printf '%s\n' "--fwmark=$NFT_MARK" ;;
-        nfqws) printf '%s\n' "--dpi-desync-fwmark=$NFT_MARK" ;;
-    esac
+strategy_runtime_args() {
+    local privileged="$1" owner
+    runtime_args=(--qnum="$NFT_QUEUE_NUM")
+    if [[ "$strategy_engine" == nfqws2 ]]; then
+        runtime_args+=(--fwmark="$NFT_MARK")
+        if [[ "$privileged" == true ]]; then
+            # The default UID cannot traverse a private home directory. Drop
+            # to the checkout owner, who can already read the lists and Lua.
+            owner=$(stat -c '%u:%g' "$BASE_DIR") || return 1
+            if [[ "${owner%%:*}" != 0 ]]; then
+                runtime_args+=(--uid="$owner")
+            fi
+        fi
+    else
+        runtime_args+=(--dpi-desync-fwmark="$NFT_MARK")
+    fi
 }
 
 check_strategy() (
@@ -154,5 +165,8 @@ check_strategy() (
         echo "Требуется $strategy_engine. Загрузите зависимости для выбранной версии Flowseal." >&2
         return 1
     fi
-    "$binary" --dry-run --qnum="$NFT_QUEUE_NUM" "$(strategy_mark_option)" "${strategy_args[@]}"
+    local privileged=false runtime_args=()
+    (( EUID == 0 )) && privileged=true
+    strategy_runtime_args "$privileged" || return 1
+    "$binary" --dry-run "${runtime_args[@]}" "${strategy_args[@]}"
 )
