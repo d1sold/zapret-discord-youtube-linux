@@ -9,6 +9,7 @@ CONF_FILE="$HOME_DIR_PATH/conf.env"
 CUSTOM_STRATEGIES_DIR="$HOME_DIR_PATH/custom-strategies"
 REPO_DIR="$HOME_DIR_PATH/zapret-latest"
 NFQWS_PATH="$HOME_DIR_PATH/nfqws"
+NFQWS2_PATH="$HOME_DIR_PATH/nfqws2"
 
 # Подключаем библиотеки
 source "$HOME_DIR_PATH/src/lib/elevate.sh"

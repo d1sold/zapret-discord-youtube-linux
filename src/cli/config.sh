@@ -71,6 +71,10 @@ create_conf_file() {
         fw_backend="${backends[$((fw_choice - 2))]}"
     fi
 
+    local ws_mode tcp_range udp_range
+    ws_mode=$(configured_value youtube_ws ws-disorder)
+    tcp_range=$(configured_value gamefiltertcp_ports "$GAME_FILTER_PORTS")
+    udp_range=$(configured_value gamefilterudp_ports "$GAME_FILTER_PORTS")
     # Записываем полученные значения в conf.env
     cat <<EOF >"$CONF_FILE"
 interface=$chosen_interface
@@ -78,6 +82,9 @@ gamefiltertcp=$gamefilter_choice_tcp
 gamefilterudp=$gamefilter_choice_udp
 strategy=$strategy_choice
 firewall_backend=$fw_backend
+youtube_ws=$ws_mode
+gamefiltertcp_ports=$tcp_range
+gamefilterudp_ports=$udp_range
 EOF
 
     if [[ "$is_editing" == true ]]; then
@@ -138,12 +145,19 @@ update_config() {
         fi
     fi
 
+    local ws_mode tcp_range udp_range
+    ws_mode=$(configured_value youtube_ws ws-disorder)
+    tcp_range=$(configured_value gamefiltertcp_ports "$GAME_FILTER_PORTS")
+    udp_range=$(configured_value gamefilterudp_ports "$GAME_FILTER_PORTS")
     cat > "$CONF_FILE" << ENV
 interface=${interface}
 gamefiltertcp=${gamefiltertcp}
 gamefilterudp=${gamefilterudp}
 strategy=${normalized_strategy}
 firewall_backend=${firewall_backend}
+youtube_ws=$ws_mode
+gamefiltertcp_ports=$tcp_range
+gamefilterudp_ports=$udp_range
 ENV
 
     echo "Конфигурация обновлена."

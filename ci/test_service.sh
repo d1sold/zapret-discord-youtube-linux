@@ -35,9 +35,9 @@ print_status() {
     esac
 }
 
-# Проверка что nfqws запущен
-check_nfqws_running() {
-    pgrep -f "nfqws" >/dev/null 2>&1
+# Проверка что nfqws2 запущен
+check_nfqws2_running() {
+    pgrep -x nfqws2 >/dev/null 2>&1
 }
 
 # Проверка что nftables правила существуют
@@ -53,7 +53,7 @@ check_nft_rules_exist() {
 cleanup() {
     print_status info "Финальная очистка..."
     "$BASE_DIR/service.sh" service remove 2>/dev/null || true
-    sudo pkill -f nfqws 2>/dev/null || true
+    sudo pkill -x nfqws2 2>/dev/null || true
     "$BASE_DIR/service.sh" kill >/dev/null 2>&1 || true
 }
 
@@ -79,7 +79,7 @@ test_install() {
     sleep 2
 
     # Проверяем статус
-    if "$BASE_DIR/service.sh" service status 2>&1 | grep -q "активен"; then
+    if "$BASE_DIR/service.sh" service status 2>&1 | grep -Fxq "Статус: Сервис установлен и активен."; then
         print_status ok "Сервис установлен и активен"
     else
         print_status fail "Сервис не активен после установки"
@@ -87,11 +87,11 @@ test_install() {
         return 1
     fi
 
-    # Проверяем nfqws
-    if check_nfqws_running; then
-        print_status ok "nfqws запущен"
+    # Проверяем nfqws2
+    if check_nfqws2_running; then
+        print_status ok "nfqws2 запущен"
     else
-        print_status fail "nfqws не запущен"
+        print_status fail "nfqws2 не запущен"
         TEST_PASSED=false
         return 1
     fi
@@ -121,11 +121,11 @@ test_stop() {
         return 1
     fi
 
-    # Проверяем nfqws
-    if ! check_nfqws_running; then
-        print_status ok "nfqws остановлен"
+    # Проверяем nfqws2
+    if ! check_nfqws2_running; then
+        print_status ok "nfqws2 остановлен"
     else
-        print_status fail "nfqws всё ещё запущен"
+        print_status fail "nfqws2 всё ещё запущен"
         TEST_PASSED=false
         return 1
     fi
@@ -138,7 +138,7 @@ test_start() {
     sleep 2
 
     # Проверяем статус
-    if "$BASE_DIR/service.sh" service status 2>&1 | grep -q "активен"; then
+    if "$BASE_DIR/service.sh" service status 2>&1 | grep -Fxq "Статус: Сервис установлен и активен."; then
         print_status ok "Сервис запущен"
     else
         print_status fail "Сервис не запустился"
@@ -146,11 +146,11 @@ test_start() {
         return 1
     fi
 
-    # Проверяем nfqws
-    if check_nfqws_running; then
-        print_status ok "nfqws запущен"
+    # Проверяем nfqws2
+    if check_nfqws2_running; then
+        print_status ok "nfqws2 запущен"
     else
-        print_status fail "nfqws не запущен"
+        print_status fail "nfqws2 не запущен"
         TEST_PASSED=false
         return 1
     fi
@@ -163,7 +163,7 @@ test_restart() {
     sleep 2
 
     # Проверяем статус
-    if "$BASE_DIR/service.sh" service status 2>&1 | grep -q "активен"; then
+    if "$BASE_DIR/service.sh" service status 2>&1 | grep -Fxq "Статус: Сервис установлен и активен."; then
         print_status ok "Сервис перезапущен"
     else
         print_status fail "Сервис не активен после перезапуска"
@@ -171,11 +171,11 @@ test_restart() {
         return 1
     fi
 
-    # Проверяем nfqws
-    if check_nfqws_running; then
-        print_status ok "nfqws запущен"
+    # Проверяем nfqws2
+    if check_nfqws2_running; then
+        print_status ok "nfqws2 запущен"
     else
-        print_status fail "nfqws не запущен"
+        print_status fail "nfqws2 не запущен"
         TEST_PASSED=false
         return 1
     fi
@@ -196,11 +196,11 @@ test_remove() {
         return 1
     fi
 
-    # Проверяем nfqws
-    if ! check_nfqws_running; then
-        print_status ok "nfqws остановлен"
+    # Проверяем nfqws2
+    if ! check_nfqws2_running; then
+        print_status ok "nfqws2 остановлен"
     else
-        print_status fail "nfqws всё ещё запущен"
+        print_status fail "nfqws2 всё ещё запущен"
         TEST_PASSED=false
         return 1
     fi
@@ -236,7 +236,7 @@ main() {
     fi
 
     # Скачиваем зависимости
-    print_status info "Загрузка зависимостей (nfqws + стратегии)..."
+    print_status info "Загрузка зависимостей (nfqws2 + стратегии)..."
     "$BASE_DIR/service.sh" download-deps --default
 
     # Получаем первую стратегию для теста
@@ -276,6 +276,9 @@ main() {
         exit 0
     else
         print_status fail "Некоторые тесты провалены!"
+        if [[ "$(cat /proc/1/comm)" == systemd ]]; then
+            sudo journalctl -u zapret_discord_youtube.service --no-pager -n 100 || true
+        fi
         exit 1
     fi
 }

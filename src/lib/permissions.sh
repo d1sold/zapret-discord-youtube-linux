@@ -33,7 +33,7 @@ $user ALL=(root) NOPASSWD: $nft_path *
 $user ALL=(root) NOPASSWD: $iptables_path *
 $user ALL=(root) NOPASSWD: $ip6tables_path *
 $user ALL=(root) NOPASSWD: $nfqws_path *
-$user ALL=(root) NOPASSWD: $pkill_path -f nfqws
+$user ALL=(root) NOPASSWD: $pkill_path -x nfqws2?
 EOF
 }
 
@@ -104,7 +104,7 @@ permit nopass $user as root cmd $nft_path
 permit nopass $user as root cmd $iptables_path
 permit nopass $user as root cmd $ip6tables_path
 permit nopass $user as root cmd $nfqws_path
-permit nopass $user as root cmd pkill args -f nfqws
+permit nopass $user as root cmd pkill args -x nfqws2?
 EOF
 }
 

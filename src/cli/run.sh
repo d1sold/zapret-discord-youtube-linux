@@ -17,6 +17,7 @@ show_run_usage() {
     echo "    -fb, --firewall-backend F   Firewall backend: auto, nftables, iptables, ..."
     echo "    -gt, --gamefiltertcp        Enable gamefiltertcp"
     echo "    -gu, --gamefilterudp        Enable gamefilterudp"
+    echo "    --youtube-ws MODE           ws-disorder, ws-disorder2, ws-fake, disabled"
     echo "    -h, --help                  Show this help"
     echo
     echo "Modes:"
@@ -44,7 +45,7 @@ run_zapret_command() {
     local use_interface="any"
     local use_gamefilter_tcp="false"
     local use_gamefilter_udp="false"
-    local use_firewall_backend=""
+    local use_firewall_backend="" use_youtube_ws=""
     local interactive=true
 
     # Парсинг аргументов
@@ -75,6 +76,11 @@ run_zapret_command() {
             -gu|--gamefilterudp)
                 use_gamefilter_udp="true"
                 shift
+                ;;
+            --youtube-ws)
+                [[ $# -ge 2 ]] || { show_run_usage; return 1; }
+                use_youtube_ws="$2"
+                shift 2
                 ;;
             -h|--help)
                 show_run_usage
@@ -111,7 +117,7 @@ run_zapret_command() {
     # Режим 2: Прямые параметры
     elif [[ -n "$use_strategy" ]]; then
         echo "Запуск с параметрами: strategy=$use_strategy, interface=$use_interface, gamefiltertcp=$use_gamefilter_tcp, gamefilterudp=$use_gamefilter_udp"
-        strategy="$use_strategy"
+        strategy=$(normalize_strategy "$use_strategy") || handle_error "Стратегия $use_strategy не найдена"
         interface="$use_interface"
         gamefiltertcp="$use_gamefilter_tcp"
         gamefilterudp="$use_gamefilter_udp"
@@ -174,6 +180,7 @@ run_zapret_command() {
     fi
 
     # Запуск zapret
+    youtube_ws="${use_youtube_ws:-${youtube_ws:-ws-disorder}}"
     run_zapret
 
     echo ""
@@ -194,6 +201,11 @@ stop_zapret() {
     log "Остановка nfqws..."
     stop_nfqws
     log "Очистка правил файрвола..."
+    if [[ -z "$_LOADED_BACKEND" && -f "$CONF_FILE" ]]; then
+        local firewall_backend
+        firewall_backend=$(configured_value firewall_backend auto)
+        FIREWALL_BACKEND="$firewall_backend"
+    fi
     firewall_clear
     log "Очистка завершена."
 }

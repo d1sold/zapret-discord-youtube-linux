@@ -95,7 +95,7 @@ launch_strategy() {
 # Проверка главной страницы (HTTP код + размер + ключевое слово)
 check_youtube_main() {
     local tmpfile=$(mktemp)
-    local code=$(curl -s --tlsv1.3 --connect-timeout "$CURL_TIMEOUT" --max-time "$CURL_TIMEOUT" \
+    local code=$(curl --noproxy '*' -s --tlsv1.3 --connect-timeout "$CURL_TIMEOUT" --max-time "$CURL_TIMEOUT" \
         -o "$tmpfile" -w "%{http_code}" "https://www.youtube.com" 2>/dev/null)
     local size=$(wc -c < "$tmpfile" 2>/dev/null || echo 0)
     local has_keyword=0
@@ -107,7 +107,7 @@ check_youtube_main() {
 
 # Проверка CDN (любой HTTP ответ = успех)
 check_youtube_cdn() {
-    local code=$(curl -s --tlsv1.3 --connect-timeout "$CURL_TIMEOUT" --max-time "$CURL_TIMEOUT" \
+    local code=$(curl --noproxy '*' -s --tlsv1.3 --connect-timeout "$CURL_TIMEOUT" --max-time "$CURL_TIMEOUT" \
         -o /dev/null -w "%{http_code}" "https://redirector.googlevideo.com" 2>/dev/null)
     [[ "$code" != "000" ]]
 }
@@ -209,11 +209,12 @@ save_strategy() {
     
     cat > "$CONF_FILE" << EOF
 interface=any
-gamefilter=false
+gamefiltertcp=false
+gamefilterudp=false
 strategy=$name
 EOF
     echo -e "${GREEN}✓${NC} Сохранено: strategy=$name"
-    echo "  Запуск: ./main_script.sh -nointeractive"
+    echo "  Запуск: ./service.sh run --config conf.env"
 }
 
 # ═══════════════════════════════════════════════════════════

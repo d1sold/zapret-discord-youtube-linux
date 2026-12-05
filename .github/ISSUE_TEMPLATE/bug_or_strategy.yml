@@ -60,9 +60,9 @@ body:
   - type: input
     id: zapret_version
     attributes:
-      label: "Версия nfqws и коммит стратегий"
+      label: "Версия nfqws2 и коммит стратегий"
       description: "Смотрите в `src/lib/constants.sh` (ZAPRET_RECOMMENDED_VERSION и MAIN_REPO_REV) или после выполнения `./service.sh download-deps`"
-      placeholder: "nfqws v72.9, стратегии main / cb9aed09..."
+      placeholder: "nfqws2 v1.0.8, стратегии Flowseal 2.0.0"
     validations:
       required: false
 

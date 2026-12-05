@@ -7,7 +7,7 @@
 show_permissions_usage() {
     echo "Usage: $(basename "$0") setup-permissions [command]"
     echo
-    echo "Настройка NOPASSWD для nft, iptables, ip6tables и nfqws."
+    echo "Настройка NOPASSWD для файрвола и старого nfqws. Ядро nfqws2 запускается через обычное повышение прав."
     echo
     echo "Commands:"
     echo "    (без аргументов)  Создать /etc/sudoers.d/zapret"

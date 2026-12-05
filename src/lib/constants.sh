@@ -34,12 +34,13 @@ NONE="None (Только Lists)"
 
 # GameFilter
 GAME_FILTER_PORTS="1024-65535"
-GAME_FILTER_OFF_PORTS="12"
 
 # Репозиторий со стратегиями
 REPO_URL="https://github.com/Flowseal/zapret-discord-youtube"
-MAIN_REPO_REV="1.10.4"
+MAIN_REPO_REV="2.0.0"
 
 # Репозиторий zapret (для nfqws)
-ZAPRET_REPO="bol-van/zapret"
-ZAPRET_RECOMMENDED_VERSION="v72.13"
+ZAPRET_REPO="bol-van/zapret2"
+ZAPRET_RECOMMENDED_VERSION="v1.0.8"
+
+ZAPRET_LEGACY_REPO="bol-van/zapret"
