@@ -12,14 +12,14 @@ show_download_deps_usage() {
     echo
     echo "Options:"
     echo "    -d, --default               Use recommended versions (non-interactive)"
-    echo "    -z, --zapret-version VER    Zapret version (e.g., v1.0.8)"
+    echo "    -z, --zapret-version VER    Zapret version (e.g., v1.0.9)"
     echo "    -s, --strat-version VER     Strategy version (commit hash or tag)"
     echo "    -h, --help                  Show this help"
     echo
     echo "Examples:"
     echo "    $(basename "$0") download-deps                    # Interactive mode"
     echo "    $(basename "$0") download-deps --default          # Use recommended versions"
-    echo "    $(basename "$0") download-deps -z v1.0.8 -s master   # Specific versions"
+    echo "    $(basename "$0") download-deps -z v1.0.9 -s master   # Specific versions"
 }
 
 # Подменю управления зависимостями

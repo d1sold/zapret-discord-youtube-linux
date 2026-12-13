@@ -4,19 +4,19 @@
 
 ### Обход блокировок Discord и YouTube на Linux
 
-Стратегии [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) **2.0.0** · [nfqws2](https://github.com/bol-van/zapret2) **v1.0.8** от bol-van
+Стратегии [Flowseal](https://github.com/Flowseal/zapret-discord-youtube) **2.0.0** · [nfqws2](https://github.com/bol-van/zapret2) **v1.0.9** от bol-van
 
 Форк [Sergeydigl3/zapret-discord-youtube-linux](https://github.com/Sergeydigl3/zapret-discord-youtube-linux) с обновлёнными стратегиями и исправлениями
 
 [![Release](https://img.shields.io/github/v/release/d1sold/zapret-discord-youtube-linux?style=for-the-badge)](https://github.com/d1sold/zapret-discord-youtube-linux/releases/latest)
 [![Flowseal](https://img.shields.io/badge/Flowseal-2.0.0-blue?style=for-the-badge)](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/2.0.0)
-[![nfqws2](https://img.shields.io/badge/nfqws2-v1.0.8-blue?style=for-the-badge)](https://github.com/bol-van/zapret2/releases/tag/v1.0.8)
+[![nfqws2](https://img.shields.io/badge/nfqws2-v1.0.9-blue?style=for-the-badge)](https://github.com/bol-van/zapret2/releases/tag/v1.0.9)
 
 </div>
 
 ## Что изменено относительно оригинала
 
-- Linux-ядро **nfqws2 v1.0.8** и все **24 стратегии Flowseal 2.0.0**, включая Lua, шаблоны, списки доменов и IP;
+- Linux-ядро **nfqws2 v1.0.9** и все **24 стратегии Flowseal 2.0.0**, включая Lua, шаблоны, списки доменов и IP;
 - четыре режима YouTube WS и отдельные диапазоны GameFilter для TCP и UDP;
 - три встроенные пользовательские стратегии перенесены на Lua с прежними именами;
 - при обновлении стратегий сохраняются только пользовательские `*-user.txt`: свежие списки из релиза больше не затираются старыми, режим ipset сохраняется;
@@ -75,12 +75,12 @@ cd zapret-discord-youtube-linux
 ## О версиях
 
 Адаптер по умолчанию использует:
-- **nfqws2**: v1.0.8 (рекомендованная версия, прописана в `src/lib/constants.sh` как `ZAPRET_RECOMMENDED_VERSION`)
+- **nfqws2**: v1.0.9 (рекомендованная версия, прописана в `src/lib/constants.sh` как `ZAPRET_RECOMMENDED_VERSION`)
 - **Стратегии**: Flowseal [2.0.0](https://github.com/Flowseal/zapret-discord-youtube/releases/tag/2.0.0) (прописан в `src/lib/constants.sh` как `MAIN_REPO_REV`)
 
 Вы можете изменить версии:
 - Интерактивно: `./service.sh download-deps` (выбор из доступных версий)
-- Напрямую: `./service.sh download-deps -z v1.0.8 -s 2.0.0`
+- Напрямую: `./service.sh download-deps -z v1.0.9 -s 2.0.0`
 - В коде: отредактируйте константы в `src/lib/constants.sh`
 
 Если текущая версия не работает, попробуйте [релизы](https://github.com/d1sold/zapret-discord-youtube-linux/releases).
@@ -169,7 +169,7 @@ youtube_ws=ws-disorder
 ./service.sh download-deps --default
 
 # Скачать конкретные версии (тег nfqws2 и тег/коммит стратегий Flowseal)
-./service.sh download-deps -z v1.0.8 -s 2.0.0
+./service.sh download-deps -z v1.0.9 -s 2.0.0
 
 # Показать доступные стратегии
 ./service.sh strategy list

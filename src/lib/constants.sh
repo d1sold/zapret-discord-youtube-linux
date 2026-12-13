@@ -41,6 +41,6 @@ MAIN_REPO_REV="2.0.0"
 
 # Репозиторий zapret (для nfqws)
 ZAPRET_REPO="bol-van/zapret2"
-ZAPRET_RECOMMENDED_VERSION="v1.0.8"
+ZAPRET_RECOMMENDED_VERSION="v1.0.9"
 
 ZAPRET_LEGACY_REPO="bol-van/zapret"
